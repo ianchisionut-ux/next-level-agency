@@ -80,7 +80,7 @@ export default async function BlogPostPage({
               {service && <Link href={`/servicii#${service.id}`} className="mt-3 block text-sm font-semibold text-blue hover:underline">Vezi ce poate include serviciul și cum lucrăm →</Link>}
               <Link
                 href="/contact"
-                className="mt-3 inline-block rounded-lg bg-blue-glow px-6 py-3 text-sm font-bold text-[#ffffff] transition hover:bg-blue-800"
+                className="nl-button-primary mt-3"
               >
                 PROGRAMEAZĂ O DISCUȚIE
               </Link>

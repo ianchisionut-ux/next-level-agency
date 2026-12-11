@@ -1,4 +1,4 @@
-import { webProjects } from "@/lib/data";
+import { webProjects, type WebProject } from "@/lib/data";
 import Image from "next/image";
 import { ChevronDown } from "lucide-react";
 import ProjectPreview from "@/components/ProjectPreview";
@@ -33,12 +33,13 @@ function ProjectDescription({ description, title }: { description: string; title
   );
 }
 
-export default function WebDevelopment({ layout = "showcase", descriptions = {} }: {
+export default function WebDevelopment({ layout = "showcase", projects = webProjects, descriptions = {} }: {
   layout?: "showcase" | "compact";
+  projects?: readonly WebProject[];
   descriptions?: Record<string, string>;
 } = {}) {
   const compact = layout === "compact";
-  const featuredPair = !compact && webProjects.length % 3 === 2;
+  const featuredPair = !compact && projects.length % 3 === 2;
   return (
     <section className="nl-work-showcase bg-paper py-20 text-slate-900" aria-labelledby="work-title">
       <div className="mx-auto max-w-7xl px-6">
@@ -52,13 +53,13 @@ export default function WebDevelopment({ layout = "showcase", descriptions = {} 
           </p>
         </div>
 
-        {webProjects.length === 0 ? (
+        {projects.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-line-light bg-paper-soft p-10 text-center text-sm text-ink-soft">
             Selecția de proiecte web este în curs de actualizare.
           </div>
         ) : (
           <div className={`nl-work-grid ${featuredPair ? "" : "nl-work-grid--uniform"} grid grid-cols-1 gap-6 sm:grid-cols-2 ${compact ? "" : "lg:grid-cols-3"}`}>
-            {webProjects.map((project, index) => {
+            {projects.map((project, index) => {
               const description = descriptions[project.id]?.trim();
               return (
                 <ProjectPreview
@@ -69,6 +70,7 @@ export default function WebDevelopment({ layout = "showcase", descriptions = {} 
                     src={project.thumbnail}
                     alt={`Site-ul ${project.title}`}
                     fill
+                    unoptimized={!project.thumbnail.startsWith("/")}
                     sizes={`(min-width: 1024px) ${compact ? 520 : featuredPair && index < 2 ? 640 : 400}px, (min-width: 640px) 50vw, 100vw`}
                     className={`h-full w-full object-cover motion-safe:transition motion-safe:duration-300 ${project.previewCrop ? "scale-[1.35] object-center motion-safe:group-hover:scale-[1.39]" : "object-top motion-safe:group-hover:scale-105"}`}
                   />}

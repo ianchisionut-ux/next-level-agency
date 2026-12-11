@@ -102,7 +102,7 @@ export default function Footer() {
             </ul>
             <Link
               href="/contact"
-              className="mt-4 inline-flex rounded-lg border border-white/20 px-4 py-2 text-xs font-semibold hover:border-white/40"
+              className="nl-button-secondary mt-4"
             >
               PROGRAMEAZĂ O DISCUȚIE
             </Link>

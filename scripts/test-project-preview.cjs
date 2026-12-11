@@ -72,13 +72,14 @@ for (let bits = 0; bits < 16; bits++) {
 
 const data = {};
 vm.runInNewContext(compile('lib/data.ts'), { exports: data });
+const mockImage = { __esModule: true, default: ({ fill, unoptimized, ...props }) => React.createElement('img', { ...props, 'data-unoptimized': unoptimized || undefined }) };
 const web = {};
 vm.runInNewContext(compile('components/WebDevelopment.tsx'), { exports: web,
   require(name) {
     if (name === 'react/jsx-runtime') return require(name);
     if (name === '@/lib/data') return data;
     if (name === '@/components/ProjectPreview') return api;
-    if (name === 'next/image') return { __esModule: true, default: ({ fill, ...props }) => React.createElement('img', props) };
+    if (name === 'next/image') return mockImage;
     if (name === 'lucide-react') return require(name);
     if (name === './web-development.module.css') return { description: 'description', teaser: 'teaser', details: 'details', chevron: 'chevron' };
     throw new Error(`Unexpected dependency ${name}`);
@@ -97,11 +98,7 @@ const html = renderToStaticMarkup(React.createElement(web.default, {
 assert.equal((html.match(/<iframe\b/g) || []).length, 0, 'No third-party iframe or page request in initial HTML');
 assert.equal((html.match(/<img\b/g) || []).length, data.webProjects.length, 'Every static thumbnail remains server-rendered');
 assert.equal((html.match(/<button\b/g) || []).length, urls.length, 'Only permitted projects offer live activation');
-assert.equal(
-  (html.match(/Explorează site-ul într-o filă nouă\./g) || []).length,
-  data.webProjects.filter(project => !urls.includes(project.url)).length,
-  'Every project without a live preview offers guidance to open its site',
-);
+assert.ok(!html.includes('Explorează site-ul într-o filă nouă.') && !html.includes('Previzualizare live'), 'The superseded preview labels never appear in the rendered cards');
 for (const project of data.webProjects) {
   assert.ok(html.includes(`href="${project.url}"`));
   assert.ok(html.includes(project.thumbnail));
@@ -124,9 +121,24 @@ assert.ok(longTeaser && longTeaser.length <= 150 && longTeaser.endsWith('Funcți
 assert.ok(longCard.includes(`<p>${longDescription.slice(longTeaser.length).trimStart()}</p>`), 'The rest of the long description can be opened');
 function checkNesting(node, interactive = false) {
   if (['a', 'button'].includes(node.name)) { assert.ok(!interactive, 'No nested anchors/buttons'); interactive = true; }
+  if (node.name === 'button') {
+    assert.equal(node.parent.attribs.id, node.attribs['aria-controls'], 'Manual preview activation lives inside the image area');
+    assert.ok(node.attribs['aria-label'].startsWith('Previzualizează proiectul '), 'The image control remains named');
+    assert.equal(node.children.length, 0, 'The image control has no visible label');
+  }
   for (const child of node.children || []) checkNesting(child, interactive);
 }
 checkNesting(parseDocument(html));
+
+const uploadedThumbnail = 'https://fixture.public.blob.vercel-storage.com/portfolio/project.webp';
+const uploadedProject = { id: 'uploaded', title: 'Proiect adăugat', url: 'https://example.com/', thumbnail: uploadedThumbnail };
+const catalogHtml = renderToStaticMarkup(React.createElement(web.default, {
+  projects: [...data.webProjects, uploadedProject],
+  descriptions: { [uploadedProject.id]: 'Descriere publicată din dashboard.' },
+}));
+assert.ok(catalogHtml.includes(`src="${uploadedThumbnail}"`) && catalogHtml.includes('data-unoptimized="true"'), 'An already optimized upload is rendered directly');
+assert.ok(catalogHtml.includes(`href="${uploadedProject.url}"`) && catalogHtml.includes('Descriere publicată din dashboard.'), 'The supplied project catalog renders the saved link and description');
+assert.equal((catalogHtml.match(/<button\b/g) || []).length, urls.length, 'New uploads do not add unapproved iframes');
 
 // Execute actual component handlers and effects with a deterministic browser,
 // without loading any frame, browser, network service or database.
@@ -228,6 +240,8 @@ browser.resize(first, 320); assert.equal(browser.frames()[0].props.style.transfo
 assert.equal(browser.measurements(), 1, 'Active RO uses its supplied content width without a synchronous layout read');
 second.tree.props.onFocus({ currentTarget: { contains: () => false }, target: { tagName: 'SUMMARY' }, relatedTarget: null }); browser.advance(350);
 assert.equal(browser.frames()[0].props.src, urls[0], 'Focusing project details does not start a preview');
+second.tree.props.onFocus({ currentTarget: { contains: () => false }, target: { tagName: 'BUTTON' }, relatedTarget: null }); browser.advance(350);
+assert.equal(browser.frames()[0].props.src, urls[0], 'Focusing the image toggle waits for explicit activation');
 second.tree.props.onFocus({ currentTarget: { contains: () => false }, target: { tagName: 'A' }, relatedTarget: null }); browser.advance(350);
 assert.equal(browser.frames().length, 1); assert.equal(browser.frames()[0].props.src, urls[1], 'Focus replaces the previous iframe');
 assert.equal(browser.resizeObservers(), 1, 'Replacing a preview disconnects the previous size observer');

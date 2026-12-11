@@ -41,7 +41,7 @@ export default function ContactPage() {
                 <p className="text-xs font-bold uppercase tracking-widest text-blue">WhatsApp</p>
                 <p className="mt-2 text-lg font-extrabold">Scrie-ne acum</p>
                 <p className="mt-1 text-sm text-ink-soft">{siteConfig.phone}</p>
-                <span className="mt-5 inline-block rounded-lg bg-blue px-5 py-2.5 text-sm font-bold text-white">
+                <span className="nl-button-primary mt-5">
                   Deschide WhatsApp
                 </span>
               </a>
@@ -114,7 +114,7 @@ export default function ContactPage() {
                   />
                   <button
                     type="submit"
-                    className="w-full rounded-lg bg-blue px-6 py-3.5 text-sm font-bold text-white transition hover:bg-blue-glow"
+                    className="nl-button-primary w-full"
                   >
                     TRIMITE MESAJUL
                   </button>
@@ -143,7 +143,7 @@ export default function ContactPage() {
               </p>
               <Link
                 href="/chestionar-audit"
-                className="mt-6 inline-block rounded-lg bg-blue px-6 py-3 text-sm font-bold text-white transition hover:bg-blue-glow"
+                className="nl-button-primary mt-6"
               >
                 Deschide chestionarul
               </Link>

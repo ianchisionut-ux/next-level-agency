@@ -1,0 +1,82 @@
+:root {
+  --nl-color-brand: #1d4ed8;
+  --nl-color-brand-hover: #1e40af;
+  --nl-color-accent: #3b82f6;
+  --nl-color-accent-light: #93c5fd;
+  --nl-color-link: #2459bb;
+  --nl-color-focus: #2563eb;
+
+  --nl-color-text: #12243f;
+  --nl-color-text-secondary: #36506c;
+  --nl-color-text-muted: #53677e;
+  --nl-color-surface: #fff;
+  --nl-color-surface-subtle: #f7faff;
+  --nl-color-surface-tint: #edf4ff;
+  --nl-color-border: #dce7f4;
+  --nl-color-border-strong: #b7cce7;
+
+  --nl-color-dark: #080f20;
+  --nl-color-dark-raised: #101c31;
+  --nl-color-dark-subtle: #15243d;
+  --nl-color-dark-border: #283851;
+  --nl-color-on-dark: #f1f6ff;
+  --nl-color-muted-on-dark: #a5b8d0;
+  --nl-color-link-on-dark: #a4ceff;
+
+  --nl-radius-field: 0.75rem;
+  --nl-radius-card: 1.25rem;
+  --nl-radius-panel: 1.75rem;
+  --nl-radius-pill: 999px;
+  --nl-shadow-card: 0 4px 18px #12243f12;
+  --nl-shadow-panel: 0 16px 48px #12243f14;
+  --nl-shadow-action: 0 6px 20px #1d4ed824;
+}
+
+@layer components {
+  .nl-button-primary,
+  .nl-button-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    padding: 0.625rem 1.125rem;
+    border: 1px solid;
+    border-radius: var(--nl-radius-pill);
+    font-size: 0.875rem;
+    font-weight: 650;
+    line-height: 1.35;
+    text-align: center;
+    cursor: pointer;
+    transition: background-color 150ms ease, border-color 150ms ease;
+  }
+
+  .nl-button-primary {
+    background-color: var(--nl-color-brand);
+    border-color: var(--nl-color-brand);
+    color: var(--nl-color-surface);
+    box-shadow: var(--nl-shadow-action);
+  }
+
+  .nl-button-primary:hover {
+    background-color: var(--nl-color-brand-hover);
+    border-color: var(--nl-color-brand-hover);
+  }
+
+  .nl-button-secondary {
+    background-color: var(--nl-color-surface);
+    border-color: var(--nl-color-border-strong);
+    color: var(--nl-color-link);
+  }
+
+  .nl-button-secondary:hover {
+    background-color: var(--nl-color-surface-tint);
+    border-color: var(--nl-color-brand);
+  }
+
+  .nl-button-primary:focus-visible,
+  .nl-button-secondary:focus-visible {
+    outline: 2px solid var(--nl-color-focus);
+    outline-offset: 3px;
+  }
+}

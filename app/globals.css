@@ -1,26 +1,26 @@
 @import "tailwindcss";
 @import "lenis/dist/lenis.css";
+@import "./design-tokens.css";
 @import "./public-font.css";
 @import "./public-transitions.css";
 @source not "../artifacts";
 @source not "../sites";
 
 /* Shared public navigation, separate from the authenticated dashboard. */
-.public-marketing-header { top: 12px; max-width: calc(100% - 32px); margin: 12px auto; border: 1px solid #dce7f3; border-radius: 20px; box-shadow: 0 8px 32px #2547740c; }
+.public-marketing-header { top: 12px; max-width: calc(100% - 32px); margin: 12px auto; border: 1px solid var(--nl-color-border); border-radius: var(--nl-radius-card); box-shadow: var(--nl-shadow-card); }
 .public-marketing-header .public-header-inner { gap: 18px; padding-block: 14px; }
-.public-marketing-header .public-header-cta { border-radius: 99px; box-shadow: 0 4px 15px #2159e61a; }
 .public-mobile-menu { display: none; }
-.public-marketing-footer { border-top-color: #e1eaf5; }
+.public-marketing-footer { border-top-color: var(--nl-color-border); }
 @media (max-width: 1279px) {
   .public-mobile-menu { display: block; margin-left: 0; }
-  .public-mobile-menu > summary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; min-height: 44px; padding: 10px 12px; border: 1px solid #dbe5f2; border-radius: 12px; color: #294d77; background: #f8fbff; font-size: 14px; font-weight: 600; cursor: pointer; list-style: none; }
+  .public-mobile-menu > summary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; min-height: 44px; padding: 10px 12px; border: 1px solid var(--nl-color-border); border-radius: var(--nl-radius-field); color: var(--nl-color-link); background: var(--nl-color-surface-subtle); font-size: 14px; font-weight: 600; cursor: pointer; list-style: none; }
   .public-mobile-menu > summary::-webkit-details-marker { display: none; }
   .public-mobile-menu .public-menu-close, .public-mobile-menu[open] .public-menu-open { display: none; }.public-mobile-menu[open] .public-menu-close { display: block; }
-  .public-mobile-menu > nav { position: absolute; top: calc(100% + 10px); right: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: min(440px, calc(100vw - 24px)); max-height: 75svh; overflow: auto; padding: 15px; border: 1px solid #dce7f4; border-radius: 19px; background: #fff; box-shadow: 0 15px 45px #25477625; }
-  .public-mobile-link { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 13px; border: 1px solid #e7edf6; border-radius: 11px; background: #f8fbff; color: #29496d; font-size: 14px; font-weight: 600; }
-  .public-mobile-link > svg { color: #386ec6; flex-shrink: 0; }.public-mobile-link:hover { background: #edf5ff; border-color: #b5d0ef; }
-  .public-mobile-phone { display: flex; align-items: center; justify-content: center; min-height: 52px; color: #295ab5; font-size: 14px; font-weight: 650; }
-  .public-mobile-menu summary:focus-visible, .public-mobile-menu a:focus-visible { outline: 3px solid #7aa9f5; outline-offset: 3px; }
+  .public-mobile-menu > nav { position: absolute; top: calc(100% + 10px); right: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: min(440px, calc(100vw - 24px)); max-height: 75svh; overflow: auto; padding: 15px; border: 1px solid var(--nl-color-border); border-radius: var(--nl-radius-card); background: var(--nl-color-surface); box-shadow: var(--nl-shadow-panel); }
+  .public-mobile-link { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 13px; border: 1px solid var(--nl-color-border); border-radius: var(--nl-radius-field); background: var(--nl-color-surface-subtle); color: var(--nl-color-text-secondary); font-size: 14px; font-weight: 600; }
+  .public-mobile-link > svg { color: var(--nl-color-link); flex-shrink: 0; }.public-mobile-link:hover { background: var(--nl-color-surface-tint); border-color: var(--nl-color-border-strong); }
+  .public-mobile-phone { display: flex; align-items: center; justify-content: center; min-height: 52px; color: var(--nl-color-link); font-size: 14px; font-weight: 650; }
+  .public-mobile-menu summary:focus-visible, .public-mobile-menu a:focus-visible { outline: 2px solid var(--nl-color-focus); outline-offset: 3px; }
 }
 @media (max-width: 639px) {
   .public-marketing-header { top: 8px; max-width: calc(100% - 16px); margin-block: 8px; border-radius: 17px; }
@@ -32,18 +32,18 @@
 @theme {
   --font-sans: var(--font-nextlevel-inter), ui-sans-serif, system-ui, sans-serif;
 
-  /* Core palette, taken from the NEXT LEVEL brand mockups */
-  --color-ink: #060a14;        /* deepest background */
-  --color-navy: #0a0f1e;       /* primary dark section bg */
-  --color-navy-soft: #10182c;  /* card bg on dark */
-  --color-line-dark: #1e293b;  /* hairlines on dark */
-  --color-blue: #3b82f6;       /* primary accent */
-  --color-blue-bright: #60a5fa;
-  --color-blue-glow: #1d4ed8;
-  --color-paper: #ffffff;      /* light section bg */
-  --color-paper-soft: #f5f7fb; /* light section card bg */
-  --color-line-light: #e5e9f2; /* hairlines on light */
-  --color-ink-soft: #64748b;   /* muted text on light */
+  /* Shared brand tokens, exposed as Tailwind's existing role names. */
+  --color-ink: var(--nl-color-dark);
+  --color-navy: var(--nl-color-dark);
+  --color-navy-soft: var(--nl-color-dark-raised);
+  --color-line-dark: var(--nl-color-dark-border);
+  --color-blue: var(--nl-color-brand);
+  --color-blue-bright: var(--nl-color-accent-light);
+  --color-blue-glow: var(--nl-color-brand);
+  --color-paper: var(--nl-color-surface);
+  --color-paper-soft: var(--nl-color-surface-subtle);
+  --color-line-light: var(--nl-color-border);
+  --color-ink-soft: var(--nl-color-text-muted);
 }
 
 html {
@@ -52,13 +52,13 @@ html {
 
 body {
   background-color: var(--color-navy);
-  color: white;
+  color: var(--nl-color-on-dark);
   font-family: var(--font-sans);
 }
 
 ::selection {
-  background: var(--color-blue);
-  color: white;
+  background: var(--nl-color-brand);
+  color: var(--nl-color-surface);
 }
 
 .eyebrow {
@@ -70,8 +70,8 @@ body {
 
 .grain {
   background-image:
-    radial-gradient(circle at 20% 20%, rgba(59, 130, 246, 0.10), transparent 40%),
-    radial-gradient(circle at 80% 0%, rgba(59, 130, 246, 0.08), transparent 35%);
+    radial-gradient(circle at 20% 20%, color-mix(in srgb, var(--nl-color-accent) 10%, transparent), transparent 40%),
+    radial-gradient(circle at 80% 0%, color-mix(in srgb, var(--nl-color-accent) 8%, transparent), transparent 35%);
 }
 
 @keyframes marquee {
@@ -112,30 +112,31 @@ body {
    ============================================================ */
 @theme {
   /* Tokenuri "Signal" - MOD LIGHT (conținutul principal: pagini, carduri, tabele) */
-  --color-ink-950: #FFFFFF;
-  --color-ink-900: #F7F8FA;
-  --color-ink-800: #FFFFFF;
-  --color-ink-700: #E5E7EB;
-  --color-ink-600: #D1D5DB;
+  --color-ink-950: var(--nl-color-surface);
+  --color-ink-900: var(--nl-color-surface-subtle);
+  --color-ink-800: var(--nl-color-surface);
+  --color-ink-700: var(--nl-color-border);
+  --color-ink-600: var(--nl-color-border-strong);
   --color-ink-500: #9CA3AF;
 
-  --color-mist-100: #12141A;
-  --color-mist-300: #3F4451;
-  --color-mist-500: #6B7280;
+  --color-mist-100: var(--nl-color-text);
+  --color-mist-300: var(--nl-color-text-secondary);
+  --color-mist-500: var(--nl-color-text-muted);
   --color-mist-700: #9CA3AF;
 
-  --color-signal: #3B66F6;
-  --color-signal-soft: #3B66F61A;
-  --color-signal-bright: #2451E0;
+  --color-signal: var(--nl-color-brand);
+  --color-signal-soft: color-mix(in srgb, var(--nl-color-brand) 12%, transparent);
+  --color-signal-bright: var(--nl-color-brand-hover);
 
   /* Tokenuri fixe, doar pentru sidebar - rămân dark indiferent de modul de mai sus */
-  --color-nav-bg: #0B0C0F;
-  --color-nav-bg-elevated: #0E1013;
-  --color-nav-bg-hover: #161920;
-  --color-nav-border: #1E222B;
-  --color-nav-border-strong: #2A2F3B;
-  --color-nav-text: #E7E9EE;
-  --color-nav-text-muted: #8A8F9C;
+  --color-nav-bg: var(--nl-color-dark);
+  --color-nav-bg-elevated: var(--nl-color-dark-raised);
+  --color-nav-bg-hover: var(--nl-color-dark-subtle);
+  --color-nav-border: var(--nl-color-dark-border);
+  --color-nav-border-strong: var(--nl-color-dark-border);
+  --color-nav-text: var(--nl-color-on-dark);
+  --color-nav-text-muted: var(--nl-color-muted-on-dark);
+  --color-nav-link-active: var(--nl-color-link-on-dark);
 
   --color-platform-facebook: #1877F2;
   --color-platform-instagram: #E1306C;
@@ -156,9 +157,9 @@ body {
 
   /* Umbre gen "Material Dashboard" - straturi multiple, mai profunde decât
      o umbra plata standard, pentru senzatia de card "ridicat" de pe fundal. */
-  --shadow-card: 0 1px 2px rgba(20, 32, 61, 0.04), 0 4px 12px -2px rgba(20, 32, 61, 0.06), 0 12px 24px -8px rgba(20, 32, 61, 0.08);
-  --shadow-card-hover: 0 2px 4px rgba(20, 32, 61, 0.06), 0 8px 20px -4px rgba(20, 32, 61, 0.10), 0 20px 36px -10px rgba(20, 32, 61, 0.14);
-  --shadow-floating: 0 8px 16px -4px rgba(59, 102, 246, 0.18), 0 20px 40px -12px rgba(59, 102, 246, 0.22);
+  --shadow-card: var(--nl-shadow-card);
+  --shadow-card-hover: var(--nl-shadow-panel);
+  --shadow-floating: var(--nl-shadow-action);
   --shadow-glow: 0 0 0 1px #4F7CFF33, 0 0 24px -4px #4F7CFF55;
 }
 
@@ -166,7 +167,7 @@ body {
   width: 100%;
   background-color: var(--color-ink-800);
   border: 1px solid var(--color-ink-600);
-  border-radius: 0.5rem;
+  border-radius: var(--nl-radius-field);
   padding: 0.5rem 0.75rem;
   font-size: 0.875rem;
   color: var(--color-mist-100);
@@ -174,7 +175,7 @@ body {
   transition: border-color 0.15s;
 }
 .input::placeholder { color: var(--color-mist-700); }
-.input:focus { border-color: var(--color-signal); }
+.input:focus-visible { outline: 2px solid var(--nl-color-focus); outline-offset: 2px; }
 
 /* Efect de sticla (glassmorphism) - fundal semi-transparent + blur, folosit
    pe cardurile principale ale dashboard-ului, gen Material Dashboard.
@@ -241,23 +242,27 @@ body {
   pointer-events: none;
   user-select: none;
 }
-/* Simulare cromatică pentru pagina publică: structura și materialele rămân originale. */
+/* Color roles for public pages with a light background. */
 body:has(.public-marketing-header) {
-  --color-navy: #ffffff;
-  --color-ink: #ffffff;
-  --color-navy-soft: #f5f7fb;
-  --color-paper: #0a0f1e;
-  --color-paper-soft: #10182c;
-  --color-line-light: #26324b;
-  --color-ink-soft: #aebbd0;
-  --color-white: #0a0f1e;
-  --color-slate-900: #ffffff;
-  --color-blue-bright: #2563eb;
-  background: #ffffff;
-  color: #0a0f1e;
+  --color-navy: var(--nl-color-surface);
+  --color-ink: var(--nl-color-surface);
+  --color-navy-soft: var(--nl-color-surface-subtle);
+  --color-paper: var(--nl-color-surface);
+  --color-paper-soft: var(--nl-color-surface-subtle);
+  --color-line-light: var(--nl-color-border);
+  --color-ink-soft: var(--nl-color-text-muted);
+  --color-white: var(--nl-color-text);
+  --color-slate-900: var(--nl-color-text);
+  --color-blue: var(--nl-color-link);
+  --color-blue-bright: var(--nl-color-brand);
+  background: var(--nl-color-surface);
+  color: var(--nl-color-text);
 }
-body:has(.public-marketing-header) [class~="bg-blue"] { color: #ffffff; }
-body:has(.public-marketing-header) [class~="bg-white"] { background: #ffffff; }
+body:has(.public-marketing-header) [class~="bg-blue"] {
+  background-color: var(--nl-color-brand);
+  color: var(--nl-color-surface);
+}
+body:has(.public-marketing-header) [class~="bg-white"] { background: var(--nl-color-surface); }
 body:has(.public-marketing-header) .marketing-nav-link {
   position: relative;
   display: inline-flex;
@@ -265,15 +270,15 @@ body:has(.public-marketing-header) .marketing-nav-link {
   gap: 0.4rem;
   white-space: nowrap;
   flex-shrink: 0;
-  color: #40516c;
+  color: var(--nl-color-text-secondary);
   transition: color 0.2s ease;
 }
 body:has(.public-marketing-header) .marketing-nav-link:hover,
 body:has(.public-marketing-header) .marketing-nav-link:focus-visible {
-  color: #2563eb;
+  color: var(--nl-color-brand);
 }
 body:has(.public-marketing-header) .marketing-nav-icon {
-  color: #2563eb;
+  color: var(--nl-color-brand);
   flex: none;
   transition: transform 0.25s ease;
 }
@@ -288,7 +293,7 @@ body:has(.public-marketing-header) .marketing-nav-link::after {
   right: 0;
   bottom: -6px;
   height: 2px;
-  background: #2563eb;
+  background: var(--nl-color-brand);
   transform: scaleX(0);
   transform-origin: left;
   transition: transform 0.25s ease;
@@ -304,50 +309,20 @@ body:has(.public-marketing-header) .marketing-nav-link:focus-visible::after {
     transition: none;
   }
 }
-/* Formularele păstrează paleta lor originală pentru lizibilitatea câmpurilor și previzualizărilor. */
-body:has(.public-marketing-header) .questionnaire-page {
-  --color-navy: #0a0f1e;
-  --color-ink: #060a14;
-  --color-navy-soft: #10182c;
-  --color-paper: #ffffff;
-  --color-paper-soft: #f5f7fb;
-  --color-line-light: #e5e9f2;
-  --color-ink-soft: #64748b;
-  --color-white: #ffffff;
-  --color-slate-900: #0f172a;
-  --color-blue-bright: #60a5fa;
-}
-body:has(.public-marketing-header) .questionnaire-page > .grain.bg-navy {
-  color: #ffffff;
-}
-body:has(.public-marketing-header) .questionnaire-page [class~="text-white/70"] { color: rgba(255, 255, 255, 0.7); }
-body:has(.public-marketing-header) .questionnaire-page [class~="text-white/60"] { color: rgba(255, 255, 255, 0.6); }
-body:has(.public-marketing-header) .questionnaire-page [class~="text-white/50"] { color: rgba(255, 255, 255, 0.5); }
-body:has(.public-marketing-header) .questionnaire-page [class~="text-white/40"] { color: rgba(255, 255, 255, 0.4); }
-body:has(.public-marketing-header) .questionnaire-page [class~="text-white/30"] { color: rgba(255, 255, 255, 0.3); }
-body:has(.public-marketing-header) .questionnaire-page [class~="text-white/20"] { color: rgba(255, 255, 255, 0.2); }
-body:has(.public-marketing-header) .client-showcase {
-  background: #ffffff;
-  color: #0a0f1e;
-}
-body:has(.public-marketing-header) .client-showcase .text-ink-soft {
-  color: #596b83;
-}
-body:has(.public-marketing-header) .client-showcase .client-logo-tile {
-  border: 1px solid #e5e9f2;
-}
-body:has(.public-marketing-header) .client-logo-tile {
+.client-showcase .client-logo-tile {
   min-height: 180px;
   padding: 18px;
-  border-radius: 18px;
-  background: #ffffff;
+  border: 1px solid var(--nl-color-border);
+  border-radius: var(--nl-radius-card);
+  background: var(--nl-color-surface);
 }
+body:has(.public-marketing-header) [class~="text-white/80"],
 body:has(.public-marketing-header) [class~="text-white/70"],
-body:has(.public-marketing-header) [class~="text-white/60"] { color: #40516c; }
+body:has(.public-marketing-header) [class~="text-white/60"] { color: var(--nl-color-text-secondary); }
 body:has(.public-marketing-header) [class~="text-white/50"],
-body:has(.public-marketing-header) [class~="text-white/40"] { color: #596b83; }
+body:has(.public-marketing-header) [class~="text-white/40"],
 body:has(.public-marketing-header) [class~="text-white/30"],
-body:has(.public-marketing-header) [class~="text-white/20"] { color: #75849a; }
+body:has(.public-marketing-header) [class~="text-white/20"] { color: var(--nl-color-text-muted); }
 
 /* Opaque public overlays avoid backdrop compositing while scrolling on touch.
    Unlayered semantic selectors take precedence over Tailwind's utility layer. */
@@ -362,6 +337,6 @@ body:has(.public-marketing-header) [class~="text-white/20"] { color: #75849a; }
 }
 
 .nl-services-section {
-  background: linear-gradient(135deg, #eaf2fb 0%, #f0f5fc 55%, #e9f1fa 100%);
-  border-block: 1px solid #e0eaf5;
+  background: linear-gradient(135deg, var(--nl-color-surface-tint), var(--nl-color-surface-subtle) 55%, var(--nl-color-surface-tint));
+  border-block: 1px solid var(--nl-color-border);
 }

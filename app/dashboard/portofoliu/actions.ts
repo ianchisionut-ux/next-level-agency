@@ -20,10 +20,6 @@ export async function saveProjectDescription(
     return { status: "error", message: "Ai nevoie de acces de administrator pentru a edita portofoliul." };
   }
 
-  if (!webProjects.some(project => project.id === projectId)) {
-    return { status: "error", message: "Proiectul nu mai este disponibil în portofoliu." };
-  }
-
   const value = formData.get("description");
   if (typeof value !== "string" || value.includes("\0")) {
     return { status: "error", message: "Introdu o descriere în format text." };
@@ -35,6 +31,12 @@ export async function saveProjectDescription(
   }
 
   try {
+    const projectExists = webProjects.some(project => project.id === projectId) ||
+      await prisma.portfolioItem.findUnique({ where: { id: projectId, kind: "project" }, select: { id: true } });
+    if (!projectExists) {
+      return { status: "error", message: "Proiectul nu mai este disponibil în portofoliu." };
+    }
+
     await prisma.webProjectDescription.upsert({
       where: { projectId },
       create: { projectId, description },

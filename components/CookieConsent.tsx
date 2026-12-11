@@ -114,19 +114,19 @@ export default function CookieConsent() {
             <div className="flex shrink-0 flex-wrap gap-2">
               <button
                 onClick={() => setSettingsOpen(true)}
-                className="rounded-lg border border-white/20 px-4 py-2 text-xs font-semibold text-white hover:border-white/40"
+                className="nl-button-secondary"
               >
                 Setări
               </button>
               <button
                 onClick={rejectAll}
-                className="rounded-lg border border-white/20 px-4 py-2 text-xs font-semibold text-white hover:border-white/40"
+                className="nl-button-secondary"
               >
                 Respinge
               </button>
               <button
                 onClick={acceptAll}
-                className="rounded-lg bg-blue-glow px-4 py-2 text-xs font-bold text-[#ffffff] hover:bg-blue-800"
+                className="nl-button-primary"
               >
                 Acceptă tot
               </button>
@@ -137,7 +137,7 @@ export default function CookieConsent() {
 
       {settingsOpen && (
         <div ref={settingsDialog} role="dialog" aria-modal="true" aria-labelledby="cookie-settings-title" className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 px-6">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 text-slate-900">
+          <div className="w-full max-w-md rounded-[var(--nl-radius-panel)] bg-white p-6 text-slate-900 shadow-[var(--nl-shadow-panel)]">
             <h2 id="cookie-settings-title" className="text-lg font-extrabold">Setări Cookies</h2>
             <p className="mt-2 text-xs leading-relaxed text-ink-soft">
               Alege ce categorii de cookie-uri accepți. Cele necesare rămân
@@ -185,13 +185,13 @@ export default function CookieConsent() {
             <div className="mt-6 flex justify-end gap-2">
               <button
                 onClick={() => setSettingsOpen(false)}
-                className="rounded-lg border border-line-light px-4 py-2 text-xs font-semibold"
+                className="nl-button-secondary"
               >
                 Închide
               </button>
               <button
                 onClick={saveCustom}
-                className="rounded-lg bg-blue-glow px-4 py-2 text-xs font-bold text-[#ffffff] hover:bg-blue-800"
+                className="nl-button-primary"
               >
                 Salvează preferințele
               </button>

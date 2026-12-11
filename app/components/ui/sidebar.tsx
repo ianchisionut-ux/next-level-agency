@@ -135,7 +135,7 @@ export function Sidebar({
                   ? pathname === item.href
                   : pathname === item.href || pathname.startsWith(item.href + "/");
                 const Icon = item.icon;
-                return <Link key={item.href} href={item.href} className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors ${active ? "bg-signal-soft text-signal-bright font-medium" : "text-nav-text-muted hover:bg-nav-bg-hover hover:text-nav-text"}`}><Icon active={active}/>{item.label}</Link>;
+                return <Link key={item.href} href={item.href} className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors ${active ? "bg-nav-bg-hover text-nav-link-active font-medium" : "text-nav-text-muted hover:bg-nav-bg-hover hover:text-nav-text"}`}><Icon active={active}/>{item.label}</Link>;
               })}
             </div>
           </div>

@@ -337,6 +337,18 @@ model WebProjectDescription {
   description String @db.VarChar(1200)
 }
 
+model PortfolioItem {
+  id        String   @id
+  kind      String   @db.VarChar(7)
+  title     String   @db.VarChar(120)
+  url       String?  @db.VarChar(2048)
+  imageUrl  String
+  createdAt DateTime @default(now())
+
+  // The SQL migration enforces case-insensitive title uniqueness per kind.
+  @@unique([kind, url])
+}
+
 model WebsiteBrief {
   id     String @id @default(cuid())
   status String @default("NEW") // "NEW" | "CONTACTED" | "QUOTED" | "ACCEPTED" | "REJECTED" | "ARCHIVED"

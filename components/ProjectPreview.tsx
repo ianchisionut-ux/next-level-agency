@@ -190,7 +190,7 @@ export default function ProjectPreview({ url, title, thumbnail, children, detail
       onPointerEnter={event => { if (event.pointerType === "mouse") requestAutomatic(); }}
       onPointerLeave={event => { if (event.pointerType === "mouse") stop(); }}
       onFocus={event => {
-        if (event.target.tagName !== "SUMMARY" && !event.currentTarget.contains(event.relatedTarget as Node | null)) requestAutomatic();
+        if (event.target.tagName === "A" && !event.currentTarget.contains(event.relatedTarget as Node | null)) requestAutomatic();
       }}
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) stop(); }}
       onKeyDown={event => { if (event.key === "Escape") stop(); }}
@@ -214,23 +214,28 @@ export default function ProjectPreview({ url, title, thumbnail, children, detail
           onError={() => { if (previews.getSnapshot() === active) { stop(); setFailed(true); } }}
         />}
         {active && <span className="pointer-events-none absolute left-3 top-3 rounded-full bg-slate-950/90 px-3 py-1 text-xs font-semibold text-[#ffffff]" role="status">{loaded ? "● Live" : "Se încarcă previzualizarea…"}</span>}
-      </div>
-      {children}
-      <div className="px-5 pb-4">
-        {previewUrl ? <>
+        {previewUrl && (
           <button
             type="button"
             disabled={!ready}
             aria-controls={`preview-${id}`}
             aria-pressed={Boolean(active)}
-            aria-label={`${active ? "Oprește previzualizarea" : "Previzualizare live"}: ${title}`}
-            onClick={() => { if (active) stop(); else { setFailed(false); refreshVisibility.current?.(); previews.request(id, true); } }}
-            className="rounded-lg border border-line-light px-3 py-2 text-sm font-semibold text-blue hover:border-blue/50 disabled:opacity-50"
-          >{active ? "Oprește previzualizarea" : "Previzualizare live"}</button>
-          {failed && <p className="mt-2 text-xs leading-relaxed text-ink-soft" role="status">Previzualizarea nu este disponibilă. Explorează site-ul într-o filă nouă.</p>}
-        </> : <p className="text-xs text-ink-soft">Explorează site-ul într-o filă nouă.</p>}
-        {details}
+            aria-label={`Previzualizează proiectul ${title}`}
+            onClick={() => {
+              if (active) stop();
+              else {
+                setFailed(false);
+                refreshVisibility.current?.();
+                previews.request(id, true);
+              }
+            }}
+            className="absolute inset-0 z-10 cursor-pointer bg-transparent focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-sky-400 disabled:cursor-default"
+          />
+        )}
+        {failed && <span className="sr-only" role="status">Previzualizarea nu este disponibilă.</span>}
       </div>
+      {children}
+      {details && <div className="px-5 pb-4">{details}</div>}
     </article>
   );
 }

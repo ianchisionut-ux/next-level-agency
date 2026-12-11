@@ -5,6 +5,7 @@ import { siteConfig } from "@/lib/data";
 import publicFont from "@/docs/fonts/nextlevel-inter-latin.json";
 import PublicMobileMenu from "./PublicMobileMenu";
 import PublicSmoothScroll from "./PublicSmoothScroll";
+import PublicTypographyMotion from "./PublicTypographyMotion";
 
 const navItems = [
   { href: "/servicii", label: "Servicii", icon: BriefcaseBusiness },
@@ -19,6 +20,7 @@ export default function Header() {
   return (
     <header style={{ viewTransitionName: "nl-public-header" }} className="public-marketing-header sticky top-0 z-40 border-b border-white/10 bg-navy/90 backdrop-blur">
       <PublicSmoothScroll />
+      <PublicTypographyMotion />
       <link rel="preload" as="font" href={publicFont.asset} type="font/woff2" crossOrigin="anonymous" />
       <div className="public-header-inner mx-auto flex max-w-[1600px] items-center justify-between gap-4 px-4 py-4 lg:px-6">
         <Link href="/" className="flex shrink-0 items-center gap-3">
@@ -99,7 +101,7 @@ export default function Header() {
           href={`https://wa.me/${siteConfig.whatsappNumber}?text=${encodeURIComponent(siteConfig.whatsappMessage)}`}
           target="_blank"
           rel="noopener noreferrer"
-          className="public-header-cta hidden shrink-0 items-center gap-2 whitespace-nowrap rounded-lg bg-blue-glow px-4 py-2.5 text-sm font-semibold text-[#ffffff] transition hover:bg-blue-800 sm:flex"
+          className="public-header-cta nl-button-primary hidden shrink-0 whitespace-nowrap sm:inline-flex"
         >
           Programează o discuție
         </a>
@@ -109,7 +111,7 @@ export default function Header() {
           href={`https://wa.me/${siteConfig.whatsappNumber}`}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-glow text-[#ffffff] sm:hidden"
+          className="nl-button-primary h-11 w-11 shrink-0 p-0 sm:hidden"
           aria-label="Scrie-ne pe WhatsApp"
         >
           <IconWhatsapp className="h-5 w-5" />

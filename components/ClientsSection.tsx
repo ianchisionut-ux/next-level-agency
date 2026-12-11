@@ -1,7 +1,7 @@
-import { clients } from "@/lib/data";
+import { clients as defaultClients, type Client } from "@/lib/data";
 import Image from "next/image";
 
-export default function ClientsSection() {
+export default function ClientsSection({ clients = defaultClients }: { clients?: readonly Client[] } = {}) {
   return (
     <section className="client-showcase bg-paper py-20 text-slate-900">
       <div className="mx-auto max-w-7xl px-6">
@@ -17,9 +17,20 @@ export default function ClientsSection() {
 
         <div className="nl-client-grid grid grid-cols-2 items-center gap-x-10 gap-y-16 sm:grid-cols-3 lg:grid-cols-5">
           {clients.map((client) => {
-            const logo = <div className="relative h-24 w-full sm:h-32 lg:h-40"><Image src={client.logo} alt={client.name} fill sizes="(min-width: 1280px) 180px, (min-width: 1024px) calc((100vw - 388px) / 5), (min-width: 640px) calc((100vw - 236px) / 3), calc((100vw - 160px) / 2)" className="object-contain" /></div>;
+            const logo = (
+              <div className="relative h-24 w-full sm:h-32 lg:h-40">
+                <Image
+                  src={client.logo}
+                  alt={client.name}
+                  fill
+                  unoptimized={!client.logo.startsWith("/")}
+                  sizes="(min-width: 1280px) 180px, (min-width: 1024px) calc((100vw - 388px) / 5), (min-width: 640px) calc((100vw - 236px) / 3), calc((100vw - 160px) / 2)"
+                  className="object-contain"
+                />
+              </div>
+            );
             return client.url && client.url !== "#" ? <a
-              key={client.name}
+              key={client.logo}
               href={client.url}
               target="_blank"
               rel="noopener noreferrer"
@@ -28,7 +39,7 @@ export default function ClientsSection() {
             >
               {logo}
             </a>
-            : <div key={client.name} className="client-logo-tile flex items-center justify-center">{logo}</div>;
+            : <div key={client.logo} className="client-logo-tile flex items-center justify-center">{logo}</div>;
           })}
         </div>
       </div>

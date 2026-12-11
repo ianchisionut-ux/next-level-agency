@@ -1,6 +1,5 @@
 .description {
-  margin-top: 0.875rem;
-  color: #36506c;
+  color: var(--nl-color-text-secondary);
 }
 
 .teaser {
@@ -11,9 +10,9 @@
 
 .details {
   margin-top: 0.75rem;
-  border: 1px solid #dce7f4;
-  border-radius: 0.75rem;
-  background: #f6f9fd;
+  border: 1px solid var(--nl-color-border);
+  border-radius: var(--nl-radius-field);
+  background: var(--nl-color-surface-subtle);
 }
 
 .details summary {
@@ -25,7 +24,7 @@
   list-style: none;
   padding: 0.75rem;
   border-radius: inherit;
-  color: #24539c;
+  color: var(--nl-color-link);
   cursor: pointer;
   font-size: 0.875rem;
   font-weight: 650;
@@ -44,7 +43,7 @@
 }
 
 .details summary:focus-visible {
-  outline: 2px solid #6aa9ea;
+  outline: 2px solid var(--nl-color-focus);
   outline-offset: 2px;
 }
 
@@ -57,14 +56,18 @@
 }
 
 :global(.nl-landing) .description {
-  color: #c7d7ec;
+  color: var(--nl-color-muted-on-dark);
 }
 
 :global(.nl-landing) .details {
-  border-color: #334864;
-  background: #15243d;
+  border-color: var(--nl-color-dark-border);
+  background: var(--nl-color-dark-subtle);
 }
 
 :global(.nl-landing) .details summary {
-  color: #b4d5ff;
+  color: var(--nl-color-link-on-dark);
+}
+
+:global(.nl-landing) .details summary:focus-visible {
+  outline-color: var(--nl-color-link-on-dark);
 }
