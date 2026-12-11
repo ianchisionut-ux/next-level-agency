@@ -76,11 +76,12 @@ export function createProjectPreviewCoordinator(clock: PreviewClock = {
 const previews = createProjectPreviewCoordinator();
 const serverSnapshot = () => null;
 
-export default function ProjectPreview({ url, title, thumbnail, children }: {
+export default function ProjectPreview({ url, title, thumbnail, children, details }: {
   url: string;
   title: string;
   thumbnail: ReactNode;
   children: ReactNode;
+  details?: ReactNode;
 }) {
   const id = useId();
   const viewport = useRef<HTMLDivElement>(null);
@@ -188,7 +189,9 @@ export default function ProjectPreview({ url, title, thumbnail, children }: {
       className="nl-project-card group overflow-hidden rounded-2xl border border-line-light bg-paper-soft motion-safe:transition hover:border-blue/40 hover:shadow-lg hover:shadow-blue/10 motion-safe:hover:-translate-y-1"
       onPointerEnter={event => { if (event.pointerType === "mouse") requestAutomatic(); }}
       onPointerLeave={event => { if (event.pointerType === "mouse") stop(); }}
-      onFocus={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) requestAutomatic(); }}
+      onFocus={event => {
+        if (event.target.tagName !== "SUMMARY" && !event.currentTarget.contains(event.relatedTarget as Node | null)) requestAutomatic();
+      }}
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) stop(); }}
       onKeyDown={event => { if (event.key === "Escape") stop(); }}
     >
@@ -226,6 +229,7 @@ export default function ProjectPreview({ url, title, thumbnail, children }: {
           >{active ? "Oprește previzualizarea" : "Previzualizare live"}</button>
           {failed && <p className="mt-2 text-xs leading-relaxed text-ink-soft" role="status">Previzualizarea nu este disponibilă. Explorează site-ul într-o filă nouă.</p>}
         </> : <p className="text-xs text-ink-soft">Explorează site-ul într-o filă nouă.</p>}
+        {details}
       </div>
     </article>
   );

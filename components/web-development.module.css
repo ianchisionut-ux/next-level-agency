@@ -1,0 +1,39 @@
+.details {
+  margin-top: 0.875rem;
+  border: 1px solid #dce7f4;
+  border-radius: 0.75rem;
+  background: #f6f9fd;
+  color: #36506c;
+}
+
+.details summary {
+  padding: 0.75rem;
+  border-radius: inherit;
+  color: #24539c;
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.details summary:focus-visible {
+  outline: 2px solid #6aa9ea;
+  outline-offset: 2px;
+}
+
+.details p {
+  padding: 0 0.75rem 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+:global(.nl-landing) .details {
+  border-color: #334864;
+  background: #15243d;
+  color: #c7d7ec;
+}
+
+:global(.nl-landing) .details summary {
+  color: #b4d5ff;
+}

@@ -6,11 +6,13 @@ import ClientsSection from "@/components/ClientsSection";
 import WebDevelopment from "@/components/WebDevelopment";
 import Link from "@/components/IntentLink";
 import { webProjects } from "@/lib/data";
+import { getPublicProjectDescriptions } from "@/lib/portfolio-descriptions";
 import "./portfolio.css";
 
 export const metadata = pageMetadata("Portofoliu web design și dezvoltare | Next Level", "Vezi site-urile realizate de Next Level și brandurile cu care lucrăm. Explorează proiectele web pentru un site nou, o aplicație sau un redesign.", "/portofoliu");
 
-export default function PortofoliuPage() {
+export default async function PortofoliuPage() {
+  const projectDescriptions = await getPublicProjectDescriptions();
   return (
     <>
       <Header />
@@ -30,7 +32,7 @@ export default function PortofoliuPage() {
         </section>
 
         <ClientsSection />
-        <WebDevelopment layout="compact" />
+        <WebDevelopment layout="compact" descriptions={projectDescriptions} />
         <section className="border-t border-line-light bg-paper py-16 text-slate-900">
           <div className="mx-auto max-w-4xl px-6">
             <h2 className="text-2xl font-extrabold tracking-tight">De la exemple la proiectul tău</h2>

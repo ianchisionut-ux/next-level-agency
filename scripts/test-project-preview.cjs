@@ -79,10 +79,17 @@ vm.runInNewContext(compile('components/WebDevelopment.tsx'), { exports: web,
     if (name === '@/lib/data') return data;
     if (name === '@/components/ProjectPreview') return api;
     if (name === 'next/image') return { __esModule: true, default: ({ fill, ...props }) => React.createElement('img', props) };
+    if (name === './web-development.module.css') return { details: 'details' };
     throw new Error(`Unexpected dependency ${name}`);
   },
 });
-const html = renderToStaticMarkup(React.createElement(web.default));
+const [describedProject, undescribedProject] = data.webProjects;
+const html = renderToStaticMarkup(React.createElement(web.default, {
+  descriptions: {
+    [describedProject.id]: 'Prima linie & detalii\nA doua linie <script>alert(1)</script>',
+    [undescribedProject.id]: '   ',
+  },
+}));
 assert.equal((html.match(/<iframe\b/g) || []).length, 0, 'No third-party iframe or page request in initial HTML');
 assert.equal((html.match(/<img\b/g) || []).length, data.webProjects.length, 'Every static thumbnail remains server-rendered');
 assert.equal((html.match(/<button\b/g) || []).length, urls.length, 'Only permitted projects offer live activation');
@@ -96,6 +103,13 @@ for (const project of data.webProjects) {
   assert.ok(html.includes(project.thumbnail));
   assert.ok(html.includes(project.title));
 }
+const describedCard = [...html.matchAll(/<article\b[^>]*>[\s\S]*?<\/article>/g)]
+  .map(([card]) => card)
+  .find(card => card.includes(`href="${describedProject.url}"`));
+assert.ok(describedCard, 'The described project has a card');
+assert.equal((html.match(/<details\b/g) || []).length, 1, 'Only projects with content have details');
+assert.ok(describedCard.indexOf('<details ') > describedCard.indexOf('Vezi site-ul'), 'Details appear below the project link');
+assert.ok(describedCard.includes('Prima linie &amp; detalii\nA doua linie &lt;script&gt;alert(1)&lt;/script&gt;'), 'Descriptions preserve lines and render plain text');
 function checkNesting(node, interactive = false) {
   if (['a', 'button'].includes(node.name)) { assert.ok(!interactive, 'No nested anchors/buttons'); interactive = true; }
   for (const child of node.children || []) checkNesting(child, interactive);
@@ -200,7 +214,9 @@ for (const capability of ['camera', 'microphone', 'payment', 'autoplay']) assert
 assert.equal(frame.props.style.opacity, 0); frame.props.onLoad(); browser.render(); assert.equal(browser.frames()[0].props.style.opacity, 1);
 browser.resize(first, 320); assert.equal(browser.frames()[0].props.style.transform, 'scale(0.25)');
 assert.equal(browser.measurements(), 1, 'Active RO uses its supplied content width without a synchronous layout read');
-second.tree.props.onFocus({ currentTarget: { contains: () => false }, relatedTarget: null }); browser.advance(350);
+second.tree.props.onFocus({ currentTarget: { contains: () => false }, target: { tagName: 'SUMMARY' }, relatedTarget: null }); browser.advance(350);
+assert.equal(browser.frames()[0].props.src, urls[0], 'Focusing project details does not start a preview');
+second.tree.props.onFocus({ currentTarget: { contains: () => false }, target: { tagName: 'A' }, relatedTarget: null }); browser.advance(350);
 assert.equal(browser.frames().length, 1); assert.equal(browser.frames()[0].props.src, urls[1], 'Focus replaces the previous iframe');
 assert.equal(browser.resizeObservers(), 1, 'Replacing a preview disconnects the previous size observer');
 second.tree.props.onPointerLeave({ pointerType: 'mouse' }); browser.render(); assert.equal(browser.frames().length, 0);
@@ -208,7 +224,7 @@ assert.equal(browser.resizeObservers(), 0, 'Stopping a preview releases size obs
 first.tree.props.onPointerEnter({ pointerType: 'mouse' }); first.tree.props.onPointerLeave({ pointerType: 'mouse' }); browser.advance(350); assert.equal(browser.frames().length, 0);
 blocked.tree.props.onPointerEnter({ pointerType: 'mouse' }); browser.advance(350); assert.equal(browser.frames().length, 0);
 browser.settings.reduced = true; browser.event('reduced');
-first.tree.props.onFocus({ currentTarget: { contains: () => false }, relatedTarget: null }); browser.advance(350); assert.equal(browser.frames().length, 0);
+first.tree.props.onFocus({ currentTarget: { contains: () => false }, target: { tagName: 'A' }, relatedTarget: null }); browser.advance(350); assert.equal(browser.frames().length, 0);
 browser.nodes(first.tree, 'button')[0].props.onClick(); browser.render(); assert.equal(browser.frames().length, 1, 'Manual activation remains available with reduced motion');
 browser.document.hidden = true; browser.event('visibilitychange'); assert.equal(browser.frames().length, 0);
 browser.document.hidden = false; browser.event('visibilitychange');

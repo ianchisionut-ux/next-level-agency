@@ -167,9 +167,11 @@ export const workVideos: WorkVideo[] = [
 // Cum adaugi un proiect nou:
 // 1. Fă un screenshot al site-ului (ideal 1280x800px sau similar, format 16:9).
 // 2. Pune poza în /public/web-projects/ (ex: numele-site.png).
-// 3. Adaugă o intrare mai jos, cu titlu, link și calea către poză.
+// 3. Adaugă o intrare cu ID stabil, titlu, link și calea către poză.
+//    Descrierile din dashboard rămân asociate acestui ID.
 // -----------------------------------------------------------------------------
 export type WebProject = {
+  id: string;
   title: string;
   url: string;
   thumbnail: string;
@@ -177,13 +179,12 @@ export type WebProject = {
 };
 
 export const webProjects: WebProject[] = [
-  // Exemplu - șterge-l și pune-le pe ale tale:
-   { title: "Daily Menu", url: "https://www.dailym.ro/", thumbnail: "/web-projects/daily-menu-2026-11-18.webp" },
-   { title: "PM Customs", url: "https://www.pmcustoms.us", thumbnail: "/web-projects/pm-customs-2026-11-18.webp" },
-   { title: "Dracula’s Soil", url: "https://www.draculasoil.com", thumbnail: "/web-projects/dracula-soil-2026-11-18.webp" },
-   { title: "BookEasy", url: "https://www.bookeasy.ro/descopera", thumbnail: "/web-projects/bookeasy-2026-11-18.webp" },
-   { title: "ELMONT S.A.", url: "https://elmontz.vercel.app", thumbnail: "/web-projects/elmont-2026-11-18.webp" },
-   { title: "Pro Bloc Manager", url: "https://www.pro-bloc-manager.ro/", thumbnail: "/web-projects/pro-bloc-manager-2026-11-19.jpg" },
-   { title: "ServiceFlow", url: "https://www.service-flow.ro/", thumbnail: "/web-projects/serviceflow.webp" },
-   { title: "ManagEasy", url: "https://www.manageasy.ro/", thumbnail: "/web-projects/manageasy.webp" },
+  { id: "daily-menu", title: "Daily Menu", url: "https://www.dailym.ro/", thumbnail: "/web-projects/daily-menu-2026-11-18.webp" },
+  { id: "pm-customs", title: "PM Customs", url: "https://www.pmcustoms.us", thumbnail: "/web-projects/pm-customs-2026-11-18.webp" },
+  { id: "dracula-soil", title: "Dracula’s Soil", url: "https://www.draculasoil.com", thumbnail: "/web-projects/dracula-soil-2026-11-18.webp" },
+  { id: "bookeasy", title: "BookEasy", url: "https://www.bookeasy.ro/descopera", thumbnail: "/web-projects/bookeasy-2026-11-18.webp" },
+  { id: "elmont", title: "ELMONT S.A.", url: "https://elmontz.vercel.app", thumbnail: "/web-projects/elmont-2026-11-18.webp" },
+  { id: "pro-bloc-manager", title: "Pro Bloc Manager", url: "https://www.pro-bloc-manager.ro/", thumbnail: "/web-projects/pro-bloc-manager-2026-11-19.jpg" },
+  { id: "serviceflow", title: "ServiceFlow", url: "https://www.service-flow.ro/", thumbnail: "/web-projects/serviceflow.webp" },
+  { id: "manageasy", title: "ManagEasy", url: "https://www.manageasy.ro/", thumbnail: "/web-projects/manageasy.webp" },
 ];

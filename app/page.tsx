@@ -11,13 +11,15 @@ import HomeProcess from "@/components/HomeProcess";
 import JsonLd from "@/components/JsonLd";
 import { businessSchema, DEFAULT_DESCRIPTION, pageMetadata } from "@/lib/seo";
 import { trustedBy, siteConfig } from "@/lib/data";
+import { getPublicProjectDescriptions } from "@/lib/portfolio-descriptions";
 import { Mail, MessageCircle } from "lucide-react";
 import "./home-motion.css";
 import "./future-landing.css";
 
 export const metadata = pageMetadata("Marketing digital și web design Zalău | Next Level", DEFAULT_DESCRIPTION, "/");
 
-export default function HomePage() {
+export default async function HomePage() {
+  const projectDescriptions = await getPublicProjectDescriptions();
   return <HomeMotion>
     <JsonLd data={businessSchema} />
     <a className="nl-skip" href="#main-content">Sari la conținut</a>
@@ -26,7 +28,7 @@ export default function HomePage() {
       <HomeHero />
       <section className="nl-platforms" aria-label="Platforme cu care lucrăm"><div className="nl-section-shell"><p>Platformele tale.<br /><strong>Un ecosistem conectat.</strong></p><TrustMarquee items={trustedBy} /></div></section>
       <ClientsSection />
-      <WebDevelopment />
+      <WebDevelopment descriptions={projectDescriptions} />
       <HomeServices />
       <HomeProcess />
       <section className="nl-faq" aria-labelledby="faq-title"><div className="nl-section-shell nl-faq-layout">

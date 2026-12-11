@@ -13,6 +13,7 @@ const NAV_GROUPS = [
     { href: "/dashboard/analytics", label: "Analiză", icon: ChartIcon },
     { href: "/dashboard/accounts", label: "Conturi conectate", icon: LinkIcon },
     { href: "/dashboard/oferte-web", label: "Oferte Web", icon: InboxIcon, superAdminOnly: true },
+    { href: "/dashboard/portofoliu", label: "Portofoliu site", icon: LinkIcon, superAdminOnly: true },
   ]},
   { label: "Intern", items: [
     { href: "/dashboard/email", label: "E-mail", icon: InboxIcon, superAdminOnly: true },

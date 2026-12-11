@@ -1,8 +1,12 @@
 import { webProjects } from "@/lib/data";
 import Image from "next/image";
 import ProjectPreview from "@/components/ProjectPreview";
+import styles from "./web-development.module.css";
 
-export default function WebDevelopment({ layout = "showcase" }: { layout?: "showcase" | "compact" } = {}) {
+export default function WebDevelopment({ layout = "showcase", descriptions = {} }: {
+  layout?: "showcase" | "compact";
+  descriptions?: Record<string, string>;
+} = {}) {
   const compact = layout === "compact";
   const featuredPair = !compact && webProjects.length % 3 === 2;
   return (
@@ -24,25 +28,34 @@ export default function WebDevelopment({ layout = "showcase" }: { layout?: "show
           </div>
         ) : (
           <div className={`nl-work-grid ${featuredPair ? "" : "nl-work-grid--uniform"} grid grid-cols-1 gap-6 sm:grid-cols-2 ${compact ? "" : "lg:grid-cols-3"}`}>
-            {webProjects.map((project, index) => (
-              <ProjectPreview
-                key={project.url || project.title}
-                url={project.url}
-                title={project.title}
-                thumbnail={<Image
-                  src={project.thumbnail}
-                  alt={`Site-ul ${project.title}`}
-                  fill
-                  sizes={`(min-width: 1024px) ${compact ? 520 : featuredPair && index < 2 ? 640 : 400}px, (min-width: 640px) 50vw, 100vw`}
-                  className={`h-full w-full object-cover motion-safe:transition motion-safe:duration-300 ${project.previewCrop ? "scale-[1.35] object-center motion-safe:group-hover:scale-[1.39]" : "object-top motion-safe:group-hover:scale-105"}`}
-                />}
-              >
-                <a href={project.url} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between gap-3 p-5">
-                  <h3 className="font-bold text-slate-900">{project.title}</h3>
-                  <span className="text-sm font-semibold text-blue">Vezi site-ul →</span>
-                </a>
-              </ProjectPreview>
-            ))}
+            {webProjects.map((project, index) => {
+              const description = descriptions[project.id]?.trim();
+              return (
+                <ProjectPreview
+                  key={project.id}
+                  url={project.url}
+                  title={project.title}
+                  thumbnail={<Image
+                    src={project.thumbnail}
+                    alt={`Site-ul ${project.title}`}
+                    fill
+                    sizes={`(min-width: 1024px) ${compact ? 520 : featuredPair && index < 2 ? 640 : 400}px, (min-width: 640px) 50vw, 100vw`}
+                    className={`h-full w-full object-cover motion-safe:transition motion-safe:duration-300 ${project.previewCrop ? "scale-[1.35] object-center motion-safe:group-hover:scale-[1.39]" : "object-top motion-safe:group-hover:scale-105"}`}
+                  />}
+                  details={description ? (
+                    <details className={styles.details}>
+                      <summary>Detalii despre proiect<span className="sr-only">: {project.title}</span></summary>
+                      <p>{description}</p>
+                    </details>
+                  ) : undefined}
+                >
+                  <a href={project.url} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between gap-3 p-5">
+                    <h3 className="font-bold text-slate-900">{project.title}</h3>
+                    <span className="text-sm font-semibold text-blue">Vezi site-ul →</span>
+                  </a>
+                </ProjectPreview>
+              );
+            })}
           </div>
         )}
       </div>

@@ -332,6 +332,11 @@ model PostSentiment {
 // nextlevel-agency.ro/chestionar-audit nu e autentificat si nu alege un client -
 // e un lead pentru agentie, vizibil global oricui e logat in Signal.
 
+model WebProjectDescription {
+  projectId   String @id
+  description String @db.VarChar(1200)
+}
+
 model WebsiteBrief {
   id     String @id @default(cuid())
   status String @default("NEW") // "NEW" | "CONTACTED" | "QUOTED" | "ACCEPTED" | "REJECTED" | "ARCHIVED"
