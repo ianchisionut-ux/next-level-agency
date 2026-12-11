@@ -1,7 +1,37 @@
 import { webProjects } from "@/lib/data";
 import Image from "next/image";
+import { ChevronDown } from "lucide-react";
 import ProjectPreview from "@/components/ProjectPreview";
 import styles from "./web-development.module.css";
+
+const TEASER_LENGTH = 150;
+const romanianSentences = new Intl.Segmenter("ro", { granularity: "sentence" });
+
+function ProjectDescription({ description, title }: { description: string; title: string }) {
+  const firstLine = description.split(/\r?\n/, 1)[0];
+  const firstSentence = romanianSentences.segment(firstLine)[Symbol.iterator]().next().value?.segment.trimEnd() ?? firstLine;
+  const prefix = Array.from(firstSentence).slice(0, TEASER_LENGTH).join("");
+  const truncated = prefix.length < firstSentence.length;
+  const teaser = truncated && !/^\s/u.test(firstSentence.slice(prefix.length))
+    ? prefix.replace(/\s+\S*$/u, "")
+    : prefix.trimEnd();
+  const continuation = description.slice(teaser.length).trimStart();
+
+  return (
+    <div className={styles.description}>
+      <p className={styles.teaser}>{teaser}{truncated && "…"}</p>
+      {continuation && (
+        <details className={styles.details}>
+          <summary>
+            <span>Detalii despre proiect<span className="sr-only">: {title}</span></span>
+            <ChevronDown size={18} aria-hidden="true" className={styles.chevron} />
+          </summary>
+          <p>{continuation}</p>
+        </details>
+      )}
+    </div>
+  );
+}
 
 export default function WebDevelopment({ layout = "showcase", descriptions = {} }: {
   layout?: "showcase" | "compact";
@@ -42,12 +72,7 @@ export default function WebDevelopment({ layout = "showcase", descriptions = {} 
                     sizes={`(min-width: 1024px) ${compact ? 520 : featuredPair && index < 2 ? 640 : 400}px, (min-width: 640px) 50vw, 100vw`}
                     className={`h-full w-full object-cover motion-safe:transition motion-safe:duration-300 ${project.previewCrop ? "scale-[1.35] object-center motion-safe:group-hover:scale-[1.39]" : "object-top motion-safe:group-hover:scale-105"}`}
                   />}
-                  details={description ? (
-                    <details className={styles.details}>
-                      <summary>Detalii despre proiect<span className="sr-only">: {project.title}</span></summary>
-                      <p>{description}</p>
-                    </details>
-                  ) : undefined}
+                  details={description ? <ProjectDescription description={description} title={project.title} /> : undefined}
                 >
                   <a href={project.url} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between gap-3 p-5">
                     <h3 className="font-bold text-slate-900">{project.title}</h3>

@@ -1,18 +1,46 @@
-.details {
+.description {
   margin-top: 0.875rem;
-  border: 1px solid #dce7f4;
-  border-radius: 0.75rem;
-  background: #f6f9fd;
   color: #36506c;
 }
 
+.teaser {
+  font-size: 0.875rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.details {
+  margin-top: 0.75rem;
+  border: 1px solid #dce7f4;
+  border-radius: 0.75rem;
+  background: #f6f9fd;
+}
+
 .details summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 44px;
+  list-style: none;
   padding: 0.75rem;
   border-radius: inherit;
   color: #24539c;
   cursor: pointer;
   font-size: 0.875rem;
   font-weight: 650;
+}
+
+.details summary::-webkit-details-marker {
+  display: none;
+}
+
+.chevron {
+  flex-shrink: 0;
+}
+
+.details[open] .chevron {
+  transform: rotate(180deg);
 }
 
 .details summary:focus-visible {
@@ -28,10 +56,13 @@
   overflow-wrap: anywhere;
 }
 
+:global(.nl-landing) .description {
+  color: #c7d7ec;
+}
+
 :global(.nl-landing) .details {
   border-color: #334864;
   background: #15243d;
-  color: #c7d7ec;
 }
 
 :global(.nl-landing) .details summary {

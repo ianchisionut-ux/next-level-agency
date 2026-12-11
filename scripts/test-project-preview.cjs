@@ -79,15 +79,19 @@ vm.runInNewContext(compile('components/WebDevelopment.tsx'), { exports: web,
     if (name === '@/lib/data') return data;
     if (name === '@/components/ProjectPreview') return api;
     if (name === 'next/image') return { __esModule: true, default: ({ fill, ...props }) => React.createElement('img', props) };
-    if (name === './web-development.module.css') return { details: 'details' };
+    if (name === 'lucide-react') return require(name);
+    if (name === './web-development.module.css') return { description: 'description', teaser: 'teaser', details: 'details', chevron: 'chevron' };
     throw new Error(`Unexpected dependency ${name}`);
   },
 });
-const [describedProject, undescribedProject] = data.webProjects;
+const [describedProject, undescribedProject, shortProject, longProject] = data.webProjects;
+const longDescription = `${'Funcționalități '.repeat(12)}pentru proiect`;
 const html = renderToStaticMarkup(React.createElement(web.default, {
   descriptions: {
-    [describedProject.id]: 'Prima linie & detalii\nA doua linie <script>alert(1)</script>',
+    [describedProject.id]: 'Un site & o platformă. Descrierea continuă aici <script>alert(1)</script>\nÎncă o linie.',
     [undescribedProject.id]: '   ',
+    [shortProject.id]: 'Descriere scurtă.',
+    [longProject.id]: longDescription,
   },
 }));
 assert.equal((html.match(/<iframe\b/g) || []).length, 0, 'No third-party iframe or page request in initial HTML');
@@ -103,13 +107,21 @@ for (const project of data.webProjects) {
   assert.ok(html.includes(project.thumbnail));
   assert.ok(html.includes(project.title));
 }
-const describedCard = [...html.matchAll(/<article\b[^>]*>[\s\S]*?<\/article>/g)]
-  .map(([card]) => card)
-  .find(card => card.includes(`href="${describedProject.url}"`));
+const cards = [...html.matchAll(/<article\b[^>]*>[\s\S]*?<\/article>/g)].map(([card]) => card);
+const cardFor = project => cards.find(card => card.includes(`href="${project.url}"`));
+const describedCard = cardFor(describedProject);
 assert.ok(describedCard, 'The described project has a card');
-assert.equal((html.match(/<details\b/g) || []).length, 1, 'Only projects with content have details');
-assert.ok(describedCard.indexOf('<details ') > describedCard.indexOf('Vezi site-ul'), 'Details appear below the project link');
-assert.ok(describedCard.includes('Prima linie &amp; detalii\nA doua linie &lt;script&gt;alert(1)&lt;/script&gt;'), 'Descriptions preserve lines and render plain text');
+const teaserPosition = describedCard.indexOf('<p class="teaser">Un site &amp; o platformă.</p>');
+assert.ok(teaserPosition > describedCard.indexOf('Vezi site-ul'), 'The opening sentence is visible below the project link');
+assert.ok(describedCard.indexOf('<details ') > teaserPosition, 'The disclosure is below the teaser');
+assert.ok(describedCard.includes('<p>Descrierea continuă aici &lt;script&gt;alert(1)&lt;/script&gt;\nÎncă o linie.</p>'), 'Expanded text preserves lines, escapes markup and does not repeat the teaser');
+assert.ok(describedCard.includes('class="lucide lucide-chevron-down chevron"'), 'The disclosure shows an explicit chevron');
+assert.ok(!cardFor(undescribedProject).includes('class="description"'), 'Empty descriptions render no text');
+assert.ok(cardFor(shortProject).includes('<p class="teaser">Descriere scurtă.</p>') && !cardFor(shortProject).includes('<details'), 'Short descriptions stay visible without an empty disclosure');
+const longCard = cardFor(longProject);
+const longTeaser = /<p class="teaser">(.*?)…<\/p>/.exec(longCard)?.[1];
+assert.ok(longTeaser && longTeaser.length <= 150 && longTeaser.endsWith('Funcționalități'), 'Long opening sentences are truncated at a word');
+assert.ok(longCard.includes(`<p>${longDescription.slice(longTeaser.length).trimStart()}</p>`), 'The rest of the long description can be opened');
 function checkNesting(node, interactive = false) {
   if (['a', 'button'].includes(node.name)) { assert.ok(!interactive, 'No nested anchors/buttons'); interactive = true; }
   for (const child of node.children || []) checkNesting(child, interactive);
