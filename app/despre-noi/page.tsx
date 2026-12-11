@@ -26,8 +26,7 @@ export default function DespreNoiPage() {
     <>
       <Header />
       <PublicPageTransition><main>
-        {/* HERO — dark */}
-        <section className="grain bg-navy py-20">
+        <section className="nl-band-tint py-16 sm:py-24">
           <div className="mx-auto max-w-4xl px-6 text-center">
             <p className="eyebrow text-blue-bright">Despre noi</p>
             <h1 className="mt-3 text-4xl font-extrabold tracking-tight sm:text-5xl">
@@ -40,13 +39,14 @@ export default function DespreNoiPage() {
               în funcție de proiect, apoi discutăm rezultatele în contextul lor.
             </p>
           </div>
-
         </section>
 
-        {/* MISSION / VALUES — light */}
-        <section className="bg-paper py-20 text-slate-900">
-          <div className="mx-auto grid max-w-6xl grid-cols-1 gap-10 px-6 lg:grid-cols-2">
-            <div>
+        <section className="py-14 sm:py-20">
+          <div className="mx-auto grid max-w-6xl items-start gap-5 px-6 lg:grid-cols-2 lg:gap-8">
+            <div className="nl-section-card p-6 sm:p-9">
+              <div aria-hidden="true" className="nl-card-icon mb-6">
+                <IconGrowth className="size-6" />
+              </div>
               <p className="eyebrow text-blue">Misiunea noastră</p>
               <h2 className="mt-3 text-3xl font-extrabold tracking-tight">
                 Creștere reală, măsurabilă, sustenabilă
@@ -71,7 +71,10 @@ export default function DespreNoiPage() {
   încheierea unei campanii.
 </p>
             </div>
-            <div>
+            <div className="nl-section-card p-6 sm:p-9 lg:mt-10">
+              <div aria-hidden="true" className="nl-card-icon mb-6">
+                <IconStrategy className="size-6" />
+              </div>
               <p className="eyebrow text-blue">Cum lucrăm</p>
               <h2 className="mt-3 text-3xl font-extrabold tracking-tight">
                 Transparență și comunicare constantă
@@ -105,25 +108,30 @@ export default function DespreNoiPage() {
 </p>
             </div>
           </div>
+        </section>
 
-          <div className="mx-auto mt-16 max-w-6xl px-6">
-            <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-5">
+        <section className="nl-band-dark py-14 sm:py-20" aria-labelledby="process-title">
+          <div className="mx-auto max-w-6xl px-6">
+            <h2 id="process-title" className="text-center text-3xl font-extrabold tracking-tight">Etapele colaborării</h2>
+            <ol role="list" className="relative mx-auto mt-8 grid max-w-sm list-none gap-2 before:pointer-events-none before:absolute before:inset-x-24 before:top-12 before:hidden before:border-t before:border-dashed before:border-[var(--nl-color-accent-light)]/40 before:content-[''] sm:max-w-none sm:grid-cols-2 sm:gap-4 lg:grid-cols-5 lg:before:block">
               {process.map((p) => {
                 const Icon = processIcons[p.icon];
                 return (
-                  <div key={p.step} className="text-center">
-                    <div className="relative mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-blue/10 text-blue">
-                      <Icon className="h-6 w-6" />
-                      <span className="absolute -bottom-1.5 -right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-blue text-[10px] font-extrabold text-white">
+                  <li key={p.step} className="relative flex items-center gap-5 py-3 lg:block lg:px-3 lg:py-5 lg:text-center">
+                    <div className="relative grid size-14 shrink-0 place-items-center rounded-full border border-[var(--nl-color-accent-light)]/40 bg-[var(--nl-color-dark-subtle)] text-[var(--nl-color-link-on-dark)] lg:mx-auto">
+                      <span aria-hidden="true"><Icon className="size-6" /></span>
+                      <span aria-hidden="true" className="absolute -right-1.5 -bottom-1.5 grid size-6 place-items-center rounded-full bg-[var(--nl-color-brand)] text-[10px] font-bold text-[var(--nl-color-on-dark)]">
                         {p.step}
                       </span>
                     </div>
-                    <h3 className="mt-4 text-sm font-bold uppercase tracking-wide">{p.title}</h3>
-                    <p className="mt-2 text-sm leading-relaxed text-ink-soft">{p.description}</p>
-                  </div>
+                    <div className="lg:mt-5">
+                      <h3 className="text-sm font-bold uppercase tracking-wide">{p.title}</h3>
+                      <p className="mt-2 text-sm leading-relaxed text-[var(--nl-color-muted-on-dark)]">{p.description}</p>
+                    </div>
+                  </li>
                 );
               })}
-            </div>
+            </ol>
           </div>
         </section>
       </main></PublicPageTransition>

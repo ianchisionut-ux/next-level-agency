@@ -44,7 +44,7 @@ export default async function HomePage() {
           <details><summary>Cum începem colaborarea?</summary><p>Ne spui despre afacerea ta, analizăm obiectivele și stabilim soluția și etapele înainte de implementare. Poți vedea <Link href="/portofoliu">proiectele din portofoliu</Link> sau ne poți scrie din <Link href="/contact">pagina de contact</Link>.</p></details>
         </div>
       </div></section>
-      <section className="nl-next-level" aria-labelledby="next-level-title"><div className="nl-section-shell"><div className="nl-next-card" data-spotlight>
+      <section className="nl-next-level" aria-labelledby="next-level-title"><div className="nl-section-shell"><div className="nl-next-card">
         <div className="nl-next-orbits" aria-hidden="true"><i /><i /><i /></div>
         <p className="nl-eyebrow">Ideea ta merită să prindă formă</p><h2 id="next-level-title">Următorul nivel începe<br />cu o conversație.</h2>
         <p>Spune-ne ce ai în minte. Găsim împreună direcția potrivită.</p>

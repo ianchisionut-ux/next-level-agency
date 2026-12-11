@@ -8,11 +8,11 @@ import CookieSettingsLink from "./CookieSettingsLink";
 
 export default function Footer() {
   return (
-    <footer className="public-marketing-footer border-t border-white/10 bg-ink">
+    <footer className="public-marketing-footer nl-band-dark">
       <div className="mx-auto max-w-7xl px-6 py-14">
         <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-4">
           <div>
-            <Image src="/brand/logo-full.png" alt="Next Level Advertising Agency" width={1412} height={478} sizes="107px" className="h-9 w-auto object-contain" loading="lazy" />
+            <Image src="/brand/logo-full-dark.png" alt="Next Level Advertising Agency" width={1412} height={478} sizes="107px" className="h-9 w-auto object-contain" loading="lazy" />
             <p className="mt-4 max-w-xs text-sm leading-relaxed text-white/50">
               Branding, campanii de marketing digital, web design, SEO și
               automatizări pentru afaceri.

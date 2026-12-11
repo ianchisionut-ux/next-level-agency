@@ -41,7 +41,7 @@ export default function WebDevelopment({ layout = "showcase", projects = webProj
   const compact = layout === "compact";
   const featuredPair = !compact && projects.length % 3 === 2;
   return (
-    <section className="nl-work-showcase bg-paper py-20 text-slate-900" aria-labelledby="work-title">
+    <section className={`nl-work-showcase ${compact ? "nl-band-tint" : "bg-paper"} py-20 text-slate-900`} aria-labelledby="work-title">
       <div className="mx-auto max-w-7xl px-6">
         <div className="nl-work-heading mb-12">
           <p className="nl-eyebrow">Proiecte digitale. Experiențe reale.</p>

@@ -12,7 +12,7 @@ export default function ChestionarAuditPage() {
   return (
     <>
       <Header />
-      <main className="questionnaire-page audit-page">
+      <main className="questionnaire-page audit-page nl-band-tint">
         <section className="audit-hero">
           <p className="audit-hero-kicker"><Sparkles size={17} aria-hidden="true" /> Pornim de la ideea ta</p>
           <h1>Hai să pregătim <span>site-ul tău.</span></h1>

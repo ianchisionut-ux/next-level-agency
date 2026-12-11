@@ -1,8 +1,10 @@
+import { Mail, Phone } from "lucide-react";
 import PublicPageTransition from "@/components/PublicPageTransition";
 import { pageMetadata } from "@/lib/seo";
 import Link from "@/components/IntentLink";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
+import { IconWhatsapp } from "@/components/Icons";
 import { siteConfig } from "@/lib/data";
 
 export const metadata = pageMetadata("Contact Next Level | Marketing și web design Zalău", "Discută cu Next Level despre site-ul sau promovarea afacerii tale. Contact prin telefon, WhatsApp și email; agenție din Sălaj, proiecte în România.", "/contact");
@@ -14,8 +16,7 @@ export default function ContactPage() {
     <>
       <Header />
       <PublicPageTransition><main>
-        {/* HERO — dark */}
-        <section className="grain bg-navy py-20 text-center">
+        <section className="nl-band-tint py-16 text-center sm:py-24">
           <div className="mx-auto max-w-3xl px-6">
             <p className="eyebrow text-blue-bright">Contact</p>
             <h1 className="mt-3 text-4xl font-extrabold tracking-tight sm:text-5xl">
@@ -28,16 +29,18 @@ export default function ContactPage() {
           </div>
         </section>
 
-        {/* CONTACT CARDS — light */}
-        <section className="bg-paper py-20 text-slate-900">
+        <section className="py-14 sm:py-20" aria-label="Modalități de contact">
           <div className="mx-auto max-w-6xl px-6">
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
+            <div className="grid gap-5 md:grid-cols-3">
               <a
                 href={waHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="rounded-2xl border-2 border-blue bg-paper-soft p-8 text-center shadow-lg shadow-blue/10 transition hover:-translate-y-1"
+                className="nl-section-card min-w-0 p-6 text-center sm:p-8"
               >
+                <div aria-hidden="true" className="nl-card-icon mb-4">
+                  <IconWhatsapp className="size-6" />
+                </div>
                 <p className="text-xs font-bold uppercase tracking-widest text-blue">WhatsApp</p>
                 <p className="mt-2 text-lg font-extrabold">Scrie-ne acum</p>
                 <p className="mt-1 text-sm text-ink-soft">{siteConfig.phone}</p>
@@ -48,32 +51,38 @@ export default function ContactPage() {
 
               <a
                 href={`tel:${siteConfig.phone.replace(/\s/g, "")}`}
-                className="rounded-2xl border border-line-light bg-paper-soft p-8 text-center transition hover:-translate-y-1 hover:border-blue/40"
+                className="nl-section-card min-w-0 p-6 text-center sm:p-8"
               >
-                <p className="text-xs font-bold uppercase tracking-widest text-ink-soft">Telefon</p>
+                <div aria-hidden="true" className="nl-card-icon mb-4">
+                  <Phone className="size-5" />
+                </div>
+                <p className="text-xs font-bold uppercase tracking-widest text-blue">Telefon</p>
                 <p className="mt-2 text-lg font-extrabold">Sună-ne direct</p>
                 <p className="mt-1 text-sm text-ink-soft">{siteConfig.phone}</p>
-                <span className="mt-5 inline-block rounded-lg border border-line-light px-5 py-2.5 text-sm font-bold">
+                <span className="nl-button-secondary mt-5">
                   Apelează
                 </span>
               </a>
 
               <a
                 href={`mailto:${siteConfig.email}`}
-                className="rounded-2xl border border-line-light bg-paper-soft p-8 text-center transition hover:-translate-y-1 hover:border-blue/40"
+                className="nl-section-card min-w-0 p-6 text-center sm:p-8"
               >
-                <p className="text-xs font-bold uppercase tracking-widest text-ink-soft">Email</p>
+                <div aria-hidden="true" className="nl-card-icon mb-4">
+                  <Mail className="size-5" />
+                </div>
+                <p className="text-xs font-bold uppercase tracking-widest text-blue">Email</p>
                 <p className="mt-2 text-lg font-extrabold">Trimite un mesaj</p>
-                <p className="mt-1 text-sm text-ink-soft">{siteConfig.email}</p>
-                <span className="mt-5 inline-block rounded-lg border border-line-light px-5 py-2.5 text-sm font-bold">
+                <p className="mt-1 text-sm text-ink-soft wrap-anywhere">{siteConfig.email}</p>
+                <span className="nl-button-secondary mt-5">
                   Scrie un email
                 </span>
               </a>
             </div>
 
             {/* Simple contact form (mailto fallback - no backend/admin) */}
-            <div className="mt-16 grid grid-cols-1 gap-10 lg:grid-cols-2">
-              <div className="rounded-2xl border border-line-light bg-paper-soft p-8">
+            <div className="mt-12 grid gap-5 sm:mt-16 lg:grid-cols-2 lg:gap-8">
+              <div className="nl-section-card p-6 sm:p-8">
                 <h2 className="text-xl font-extrabold">Trimite-ne un mesaj</h2>
                 <p className="mt-2 text-sm text-ink-soft">
                   Formularul deschide clientul tău de email cu mesajul precompletat.
@@ -121,7 +130,7 @@ export default function ContactPage() {
                 </form>
               </div>
 
-              <div className="overflow-hidden rounded-2xl border border-line-light">
+              <div className="nl-section-card overflow-hidden">
                 <iframe
                   title="Locație Next Level Advertising Agency"
                   src={`https://www.google.com/maps?q=${encodeURIComponent(siteConfig.address)}&output=embed`}
@@ -130,24 +139,22 @@ export default function ContactPage() {
                 />
               </div>
             </div>
+          </div>
+        </section>
 
-            {/* CTA către chestionarul de audit, pentru cine vrea să dea un brief complet */}
-            <div className="mt-14 rounded-2xl border-2 border-blue bg-navy p-8 text-center sm:p-10">
-              <p className="eyebrow text-blue-bright">Ai deja un proiect de site în minte?</p>
-              <h2 className="mt-3 text-2xl font-extrabold text-white">
-                Completează chestionarul de audit
-              </h2>
-              <p className="mx-auto mt-3 max-w-xl text-sm text-white/60">
-                Un formular ghidat de 3–5 minute prin care ne spui exact ce ai nevoie —
-                pagini, stil vizual, buget, termen. Pregătim propunerea mult mai rapid.
-              </p>
-              <Link
-                href="/chestionar-audit"
-                className="nl-button-primary mt-6"
-              >
-                Deschide chestionarul
-              </Link>
-            </div>
+        <section className="nl-band-dark py-16 text-center sm:py-24" aria-labelledby="audit-contact-title">
+          <div className="mx-auto max-w-3xl px-6">
+            <p className="eyebrow text-[var(--nl-color-link-on-dark)]">Ai deja un proiect de site în minte?</p>
+            <h2 id="audit-contact-title" className="mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">
+              Completează chestionarul de audit
+            </h2>
+            <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-[var(--nl-color-muted-on-dark)]">
+              Un formular ghidat de 3–5 minute prin care ne spui exact ce ai nevoie —
+              pagini, stil vizual, buget, termen. Pregătim propunerea mult mai rapid.
+            </p>
+            <Link href="/chestionar-audit" className="nl-button-primary mt-6">
+              Deschide chestionarul
+            </Link>
           </div>
         </section>
       </main></PublicPageTransition>

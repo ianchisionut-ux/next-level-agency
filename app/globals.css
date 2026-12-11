@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "lenis/dist/lenis.css";
 @import "./design-tokens.css";
+@import "./public-bands.css";
 @import "./public-font.css";
 @import "./public-transitions.css";
 @source not "../artifacts";
@@ -10,7 +11,6 @@
 .public-marketing-header { top: 12px; max-width: calc(100% - 32px); margin: 12px auto; border: 1px solid var(--nl-color-border); border-radius: var(--nl-radius-card); box-shadow: var(--nl-shadow-card); }
 .public-marketing-header .public-header-inner { gap: 18px; padding-block: 14px; }
 .public-mobile-menu { display: none; }
-.public-marketing-footer { border-top-color: var(--nl-color-border); }
 @media (max-width: 1279px) {
   .public-mobile-menu { display: block; margin-left: 0; }
   .public-mobile-menu > summary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; min-height: 44px; padding: 10px 12px; border: 1px solid var(--nl-color-border); border-radius: var(--nl-radius-field); color: var(--nl-color-link); background: var(--nl-color-surface-subtle); font-size: 14px; font-weight: 600; cursor: pointer; list-style: none; }
@@ -318,11 +318,11 @@ body:has(.public-marketing-header) .marketing-nav-link:focus-visible::after {
 }
 body:has(.public-marketing-header) [class~="text-white/80"],
 body:has(.public-marketing-header) [class~="text-white/70"],
-body:has(.public-marketing-header) [class~="text-white/60"] { color: var(--nl-color-text-secondary); }
+body:has(.public-marketing-header) [class~="text-white/60"] { color: var(--nl-band-text-secondary, var(--nl-color-text-secondary)); }
 body:has(.public-marketing-header) [class~="text-white/50"],
 body:has(.public-marketing-header) [class~="text-white/40"],
 body:has(.public-marketing-header) [class~="text-white/30"],
-body:has(.public-marketing-header) [class~="text-white/20"] { color: var(--nl-color-text-muted); }
+body:has(.public-marketing-header) [class~="text-white/20"] { color: var(--nl-band-text-muted, var(--nl-color-text-muted)); }
 
 /* Opaque public overlays avoid backdrop compositing while scrolling on touch.
    Unlayered semantic selectors take precedence over Tailwind's utility layer. */

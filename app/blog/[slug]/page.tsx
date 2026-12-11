@@ -47,7 +47,7 @@ export default async function BlogPostPage({
       <JsonLd data={breadcrumbSchema([{ name: "Acasă", path: "/" }, { name: "Blog", path: "/blog" }, { name: post.title, path: `/blog/${post.slug}` }])} />
       <Header />
       <PublicPageTransition key={post.slug}><main>
-        <section className="grain bg-navy py-20">
+        <section className="nl-band-tint py-14 sm:py-20">
           <div className="mx-auto max-w-3xl px-6">
             <Link href="/blog" className="text-sm font-semibold text-blue-bright hover:underline">
               ← Înapoi la blog
@@ -66,14 +66,14 @@ export default async function BlogPostPage({
             <p>{post.content[0]}</p>
             {guidance ? <>
               {guidance.sections.map(section => <section key={section.heading} className="mt-9"><h2 className="mb-4 text-2xl font-extrabold leading-snug text-slate-900">{section.heading}</h2>{section.paragraphs.map(index => <p key={index} className="mt-4">{post.content[index]}</p>)}</section>)}
-              <section className="mt-9 rounded-2xl border border-line-light bg-paper-soft p-6"><h2 className="text-xl font-extrabold text-slate-900">Ce poți verifica acum</h2><ul className="mt-4 list-disc space-y-2 pl-5">{guidance.checklist.map(item => <li key={item}>{item}</li>)}</ul></section>
+              <section className="nl-band-tint mt-9 rounded-[var(--nl-radius-card)] p-6"><h2 className="text-xl font-extrabold text-slate-900">Ce poți verifica acum</h2><ul className="mt-4 list-disc space-y-2 pl-5">{guidance.checklist.map(item => <li key={item}>{item}</li>)}</ul></section>
               {guidance.note && <p className="mt-6 text-sm leading-relaxed">{guidance.note}</p>}
               {guidance.references && <section className="mt-8"><h2 className="text-lg font-bold text-slate-900">Resurse pentru aprofundare</h2><ul className="mt-3 space-y-2 text-sm">{guidance.references.map(reference => <li key={reference.url}><a href={reference.url} target="_blank" rel="noopener noreferrer" className="text-blue hover:underline">{reference.title}</a></li>)}</ul></section>}
             </> : post.content.slice(1).map((paragraph, index) => <p key={index} className="mt-5">{paragraph}</p>)}
           </article>
 
           <div className="mx-auto mt-12 max-w-2xl px-6">
-            <div className="rounded-2xl border border-line-light bg-paper-soft p-6 text-center">
+            <div className="nl-band-dark rounded-[var(--nl-radius-card)] p-6 text-center sm:p-9">
               <p className="text-sm text-ink-soft">
                 {service ? `Vrei să discuți un proiect de ${service.shortTitle.toLocaleLowerCase("ro-RO")}?` : "Vrei să discutăm cum se aplică aceste idei afacerii tale?"}
               </p>

@@ -12,7 +12,7 @@ export default function SimplePresentationQuestionnairePage() {
   return (
     <>
       <Header />
-      <main className="questionnaire-page audit-page">
+      <main className="questionnaire-page audit-page nl-band-tint">
         <section className="audit-hero">
           <p className="audit-hero-kicker"><Sparkles size={17} aria-hidden="true" /> Un site simplu. Un început bun.</p>
           <h1>Hai să prezentăm <span>afacerea ta.</span></h1>

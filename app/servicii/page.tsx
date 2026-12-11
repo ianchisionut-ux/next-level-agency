@@ -30,8 +30,7 @@ export default function ServiciiPage() {
     <>
       <Header />
       <PublicPageTransition><main>
-        {/* HERO — dark */}
-        <section className="grain bg-navy py-20 text-center">
+        <section className="nl-band-tint py-16 text-center sm:py-24">
           <div className="mx-auto max-w-3xl px-6">
             <p className="eyebrow text-blue-bright">Serviciile noastre</p>
             <h1 className="mt-3 text-4xl font-extrabold tracking-tight sm:text-5xl">
@@ -43,13 +42,12 @@ export default function ServiciiPage() {
             </p>
             <p className="mt-4 text-sm text-white/60">Sediul nostru este în Mirșid, Sălaj. Colaborăm cu afaceri din Zalău și cu proiecte din România, inclusiv online.</p>
             <nav aria-label="Categorii de servicii" className="mt-8 flex flex-wrap justify-center gap-3">
-              {serviceContent.map(service => <a key={service.id} href={`#${service.id}`} className="rounded-full border border-white/25 px-4 py-2 text-sm font-semibold text-white/80 transition hover:border-blue-bright hover:text-white">{service.shortTitle}</a>)}
+              {serviceContent.map(service => <a key={service.id} href={`#${service.id}`} className="nl-button-secondary">{service.shortTitle}</a>)}
             </nav>
           </div>
         </section>
 
-        {/* SERVICES GRID — light */}
-        <section className="bg-paper py-20 text-slate-900">
+        <section className="py-14 sm:py-20">
           <div className="mx-auto max-w-6xl px-6">
             <div className="space-y-8">
               {serviceContent.map((service) => {
@@ -59,40 +57,49 @@ export default function ServiciiPage() {
                     key={service.title}
                     id={service.id}
                     aria-labelledby={`${service.id}-title`}
-                    className="scroll-mt-28 rounded-2xl border border-line-light bg-paper-soft p-6 sm:p-9"
+                    className="nl-section-card scroll-mt-28 overflow-hidden"
                   >
-                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue/10 text-blue">
-                      <Icon className="h-6 w-6" />
-                    </div>
-                    <h2 id={`${service.id}-title`} className="mt-5 text-2xl font-extrabold tracking-tight">{service.title}</h2>
-                    <p className="mt-3 max-w-4xl leading-relaxed text-ink-soft">
-                      {service.introduction}
-                    </p>
-                    <div className="mt-5 max-w-4xl"><h3 className="font-bold">Ce nevoie poate rezolva</h3><p className="mt-2 text-sm leading-relaxed text-ink-soft">{service.problem}</p></div>
-                    <div className="mt-7 grid gap-8 md:grid-cols-2">
-                      <div>
-                        <h3 className="font-bold">Cui se adresează</h3>
-                        <p className="mt-2 text-sm leading-relaxed text-ink-soft">{service.suitableFor}</p>
-                        <h3 className="mt-6 font-bold">Cum abordăm proiectul</h3>
-                        <p className="mt-2 text-sm leading-relaxed text-ink-soft">{service.approach}</p>
-                        <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-ink-soft">{service.steps.map(step => <li key={step}>{step}</li>)}</ol>
+                    <div className="relative isolate overflow-hidden border-b border-line-light bg-linear-to-br from-[var(--nl-color-surface-subtle)] to-[var(--nl-color-surface-tint)] p-6 sm:px-9 sm:py-8">
+                      <div aria-hidden="true" className="pointer-events-none absolute -top-20 -right-14 -z-10 hidden size-60 rotate-12 place-items-center rounded-[3rem] border border-blue/10 text-blue/10 sm:grid">
+                        <Icon className="size-36 stroke-[0.55]" />
                       </div>
-                      <div>
-                        <h3 className="font-bold">Ce poate include</h3>
-                        <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-relaxed text-ink-soft">{service.deliverables.map(deliverable => <li key={deliverable}>{deliverable}</li>)}</ul>
-                        <p className="mt-4 text-sm leading-relaxed text-ink-soft">Livrabilele exacte sunt cele agreate în oferta proiectului.</p>
+                      <div className="flex items-center gap-4">
+                        <div aria-hidden="true" className="nl-card-icon shrink-0">
+                          <Icon className="size-6" />
+                        </div>
+                        <h2 id={`${service.id}-title`} className="text-xl font-extrabold tracking-tight sm:text-2xl">{service.title}</h2>
                       </div>
+                      <p className="mt-4 max-w-3xl leading-relaxed text-ink-soft">
+                        {service.introduction}
+                      </p>
                     </div>
-                    <div className="mt-7 rounded-xl border border-line-light p-5"><h3 className="font-bold">Ce clarificăm înainte de ofertă</h3><ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-relaxed text-ink-soft">{service.beforeQuote.map(question => <li key={question}>{question}</li>)}</ul></div>
-                    <p className="mt-7 rounded-xl border border-line-light bg-paper p-4 text-sm leading-relaxed text-ink-soft">{service.expectation}</p>
-                    <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
-                      {service.id in serviceDetailPaths && <Link href={serviceHref(service.id)} className="nl-button-primary">Explorează serviciul vizual →</Link>}
-                      <Link href={service.id === "web-development" ? "/chestionar-site-prezentare" : "/contact"} className="font-semibold text-blue hover:underline">{service.id === "web-development" ? "Descrie site-ul de care ai nevoie" : `Discută despre ${service.shortTitle.toLocaleLowerCase("ro-RO")}`} →</Link>
-                      <Link href="/portofoliu" className="text-sm font-semibold text-blue hover:underline">Vezi proiectele din portofoliu →</Link>
-                    </div>
-                    <div className="mt-6 border-t border-line-light pt-5">
-                      <h3 className="text-sm font-bold">Ghiduri pentru decizia ta</h3>
-                      <ul className="mt-2 space-y-2 text-sm">{service.relatedSlugs.map(slug => posts.find(post => post.slug === slug)).filter((post): post is (typeof posts)[number] => Boolean(post)).map(post => <li key={post.slug}><Link href={`/blog/${post.slug}`} className="text-blue hover:underline">{post.title}</Link></li>)}</ul>
+                    <div className="p-6 sm:p-9">
+                      <div className="max-w-4xl"><h3 className="font-bold">Ce nevoie poate rezolva</h3><p className="mt-2 text-sm leading-relaxed text-ink-soft">{service.problem}</p></div>
+                      <div className="mt-7 grid gap-8 md:grid-cols-2">
+                        <div>
+                          <h3 className="font-bold">Cui se adresează</h3>
+                          <p className="mt-2 text-sm leading-relaxed text-ink-soft">{service.suitableFor}</p>
+                          <h3 className="mt-6 font-bold">Cum abordăm proiectul</h3>
+                          <p className="mt-2 text-sm leading-relaxed text-ink-soft">{service.approach}</p>
+                          <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-ink-soft">{service.steps.map(step => <li key={step}>{step}</li>)}</ol>
+                        </div>
+                        <div>
+                          <h3 className="font-bold">Ce poate include</h3>
+                          <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-relaxed text-ink-soft">{service.deliverables.map(deliverable => <li key={deliverable}>{deliverable}</li>)}</ul>
+                          <p className="mt-4 text-sm leading-relaxed text-ink-soft">Livrabilele exacte sunt cele agreate în oferta proiectului.</p>
+                        </div>
+                      </div>
+                      <div className="mt-7 rounded-xl border border-line-light bg-paper-soft p-5"><h3 className="font-bold">Ce clarificăm înainte de ofertă</h3><ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-relaxed text-ink-soft">{service.beforeQuote.map(question => <li key={question}>{question}</li>)}</ul></div>
+                      <p className="mt-5 border-l-2 border-blue/40 pl-4 text-sm leading-relaxed text-ink-soft">{service.expectation}</p>
+                      <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
+                        {service.id in serviceDetailPaths && <Link href={serviceHref(service.id)} className="nl-button-primary">Explorează serviciul vizual →</Link>}
+                        <Link href={service.id === "web-development" ? "/chestionar-site-prezentare" : "/contact"} className="font-semibold text-blue hover:underline">{service.id === "web-development" ? "Descrie site-ul de care ai nevoie" : `Discută despre ${service.shortTitle.toLocaleLowerCase("ro-RO")}`} →</Link>
+                        <Link href="/portofoliu" className="text-sm font-semibold text-blue hover:underline">Vezi proiectele din portofoliu →</Link>
+                      </div>
+                      <div className="mt-6 border-t border-line-light pt-5">
+                        <h3 className="text-sm font-bold">Ghiduri pentru decizia ta</h3>
+                        <ul className="mt-2 space-y-2 text-sm">{service.relatedSlugs.map(slug => posts.find(post => post.slug === slug)).filter((post): post is (typeof posts)[number] => Boolean(post)).map(post => <li key={post.slug}><Link href={`/blog/${post.slug}`} className="text-blue hover:underline">{post.title}</Link></li>)}</ul>
+                      </div>
                     </div>
                   </article>
                 );
@@ -101,20 +108,19 @@ export default function ServiciiPage() {
           </div>
         </section>
 
-        <section className="border-t border-line-light bg-paper py-16 text-slate-900" aria-labelledby="service-questions-title">
+        <section className="nl-band-tint py-16" aria-labelledby="service-questions-title">
           <div className="mx-auto max-w-4xl px-6">
             <h2 id="service-questions-title" className="text-3xl font-extrabold tracking-tight">Întrebări înainte de colaborare</h2>
-            <div className="mt-7 space-y-3">{serviceQuestions.map(item => <details key={item.question} className="rounded-xl border border-line-light bg-paper-soft p-5"><summary className="cursor-pointer font-bold">{item.question}</summary><p className="mt-3 text-sm leading-relaxed text-ink-soft">{item.answer}</p></details>)}</div>
+            <div className="mt-7 space-y-3">{serviceQuestions.map(item => <details key={item.question} className="nl-section-card p-5"><summary className="cursor-pointer font-bold">{item.question}</summary><p className="mt-3 text-sm leading-relaxed text-ink-soft">{item.answer}</p></details>)}</div>
           </div>
         </section>
 
-        {/* CTA — dark */}
-        <section className="bg-navy py-20 text-center">
+        <section className="nl-band-dark py-16 text-center sm:py-24">
           <div className="mx-auto max-w-2xl px-6">
             <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
               Nu știi de unde să începi?
             </h2>
-            <p className="mt-3 text-sm text-white/50">
+            <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-[var(--nl-color-muted-on-dark)]">
               Spune-ne ce vrei să îmbunătățești, ce ai deja și care sunt limitele proiectului. Alegem împreună ce merită făcut mai întâi.
             </p>
             <div className="mt-8 flex flex-wrap justify-center gap-4">
@@ -128,7 +134,7 @@ export default function ServiciiPage() {
               </a>
               <Link
                 href="/contact"
-                className="rounded-lg border border-white/25 px-6 py-3.5 text-sm font-bold tracking-wide transition hover:border-white/50"
+                className="nl-button-secondary"
               >
                 VEZI CONTACT
               </Link>

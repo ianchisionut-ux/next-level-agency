@@ -1,0 +1,112 @@
+.nl-band-tint,
+.nl-band-dark {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  border-block: 1px solid var(--nl-band-line);
+}
+
+.nl-band-tint {
+  --nl-band-line: var(--nl-color-border);
+  --nl-band-grid: color-mix(in srgb, var(--nl-color-link) 10%, transparent);
+  background-color: var(--nl-color-surface-tint);
+  background-image: linear-gradient(120deg, var(--nl-color-surface-subtle), transparent 78%);
+}
+
+.nl-band-dark {
+  --nl-band-line: var(--nl-color-dark-border);
+  --nl-band-text-secondary: var(--nl-color-on-dark);
+  --nl-band-text-muted: var(--nl-color-muted-on-dark);
+  --nl-card-surface: var(--nl-color-dark-raised);
+  --color-navy: var(--nl-color-dark);
+  --color-navy-soft: var(--nl-color-dark-subtle);
+  --color-ink: var(--nl-color-dark);
+  --color-paper: var(--nl-color-dark);
+  --color-paper-soft: var(--nl-color-dark-raised);
+  --color-line-light: var(--nl-color-dark-border);
+  --color-ink-soft: var(--nl-color-muted-on-dark);
+  --color-slate-900: var(--nl-color-on-dark);
+  --color-white: var(--nl-color-on-dark);
+  --color-blue: var(--nl-color-link-on-dark);
+  --color-blue-bright: var(--nl-color-accent-light);
+  color: var(--nl-color-on-dark);
+  background-color: var(--nl-color-dark);
+  background-image: radial-gradient(ellipse at 82% 4%, var(--nl-color-dark-subtle), transparent 68%);
+}
+
+.nl-band-tint::before,
+.nl-band-dark::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+}
+
+.nl-band-tint::before {
+  background-image:
+    linear-gradient(var(--nl-band-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--nl-band-grid) 1px, transparent 1px);
+  background-size: 34px 34px;
+  mask-image: radial-gradient(ellipse 52% 95% at 96% 5%, black 2%, transparent 98%);
+}
+
+.nl-band-dark::before {
+  background:
+    radial-gradient(ellipse 34rem 19rem at 88% 0%, color-mix(in srgb, var(--nl-color-accent) 15%, transparent), transparent 100%),
+    repeating-radial-gradient(circle at 87% 48%, transparent 0 42px, color-mix(in srgb, var(--nl-color-accent-light) 14%, transparent) 43px 44px, transparent 45px 55px);
+  mask-image: linear-gradient(105deg, transparent 33%, black 100%);
+}
+
+@layer components {
+  .nl-section-card {
+    border: 1px solid var(--nl-band-line, var(--nl-color-border));
+    border-radius: var(--nl-radius-card);
+    background: var(--nl-card-surface, var(--nl-color-surface));
+    box-shadow: var(--nl-shadow-card);
+  }
+
+  a.nl-section-card:hover {
+    border-color: var(--color-blue);
+    box-shadow: var(--nl-shadow-panel);
+  }
+
+  a.nl-section-card:focus-visible {
+    outline: 2px solid var(--color-blue);
+    outline-offset: 3px;
+  }
+
+  .nl-band-dark .nl-button-primary {
+    border-color: var(--nl-color-accent);
+  }
+
+  .nl-band-dark .nl-button-primary:focus-visible,
+  .nl-band-dark .nl-button-secondary:focus-visible {
+    outline-color: var(--nl-color-accent-light);
+  }
+}
+
+.nl-band-dark a:not([class*="nl-button"]):focus-visible {
+  outline-color: var(--nl-color-accent-light);
+}
+
+.nl-card-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border: 1px solid var(--nl-color-border);
+  border-radius: var(--nl-radius-field);
+  background: var(--nl-color-surface-tint);
+  color: var(--nl-color-link);
+}
+
+.audit-page.nl-band-tint {
+  border-bottom: 0;
+  background-color: var(--nl-color-surface-tint);
+  background-image: linear-gradient(165deg, transparent 4rem, var(--nl-color-surface-subtle) 28rem);
+}
+
+.audit-page.nl-band-tint::before {
+  max-height: 29rem;
+}

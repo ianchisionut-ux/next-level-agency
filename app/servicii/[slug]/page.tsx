@@ -2,7 +2,10 @@ import PublicPageTransition from "@/components/PublicPageTransition";
 import type { Metadata } from "next";
 import Image from "next/image";
 import { notFound } from "next/navigation";
-import { Check, CircleHelp, Code2, Layers3, MessageSquare, MousePointer2, Sparkles, Workflow } from "lucide-react";
+import {
+  ArrowUpRight, ChartNoAxesCombined, Check, CircleHelp, Code2, Layers3, ListChecks, MessageSquare,
+  MousePointer2, PanelsTopLeft, ShieldCheck, Smartphone, Sparkles, Target, Workflow,
+} from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import Link from "@/components/IntentLink";
@@ -20,6 +23,11 @@ const artwork: Record<ServiceDetailKind, { src: string; alt: string }> = {
   automation: { src: "/services/ai-automation-concept.webp", alt: "Ilustrație 3D a unui nucleu și a unor module conectate, reprezentând un flux de automatizare" },
 };
 const serviceIcons = { web: Code2, marketing: MousePointer2, automation: Workflow };
+const benefitIcons = {
+  web: [PanelsTopLeft, Smartphone, Layers3],
+  marketing: [Target, MessageSquare, ChartNoAxesCombined],
+  automation: [Workflow, ListChecks, ShieldCheck],
+};
 const exampleIcons = [Layers3, MousePointer2, MessageSquare];
 
 export const dynamicParams = false;
@@ -65,7 +73,24 @@ export default async function ServiceDetailPage({ params }: PageProps) {
         <figure className="sd-hero-figure"><div className="sd-hero-image"><Image src={illustration.src} alt={illustration.alt} fill loading="eager" fetchPriority="high" sizes="(min-width: 1400px) 620px, (min-width: 801px) 46vw, (min-width: 690px) 650px, calc(100vw - 40px)" className="sd-concept-image" /></div><figcaption>{service.visualCaption}</figcaption></figure>
       </div></section>
 
-      <section className="sd-benefits" aria-labelledby="benefits-title"><div className="sd-shell"><div className="sd-section-heading"><p className="sd-eyebrow">Ce contează în practică</p><h2 id="benefits-title">O direcție clară, de la început.</h2></div><div className="sd-benefit-grid">{service.benefits.map((item, index) => <article className="sd-benefit" key={item.title}><span className="sd-icon"><Icon size={24} strokeWidth={1.6} aria-hidden="true" /></span><h3>{item.title}</h3><p>{item.text}</p><span className={`sd-card-line sd-card-line-${index}`} aria-hidden="true" /></article>)}</div></div></section>
+      <section className="sd-benefits" aria-labelledby="benefits-title">
+        <div className="sd-shell">
+          <div className="sd-section-heading">
+            <p className="sd-eyebrow">Ce contează în practică</p>
+            <h2 id="benefits-title">O direcție clară, de la început.</h2>
+          </div>
+          <div className="sd-benefit-grid">
+            {service.benefits.map((item, index) => {
+              const BenefitIcon = benefitIcons[service.kind][index] ?? Icon;
+              return <article className="sd-benefit" key={item.title}>
+                <span className="sd-icon"><BenefitIcon size={24} strokeWidth={1.6} aria-hidden="true" /></span>
+                <h3>{item.title}</h3>
+                <p>{item.text}</p>
+              </article>;
+            })}
+          </div>
+        </div>
+      </section>
 
       <section id="explicatie-vizuala" className="sd-explainer-section" aria-labelledby="explainer-title"><div className="sd-shell"><div className="sd-section-heading"><p className="sd-eyebrow">Mai simplu de văzut decât de explicat</p><h2 id="explainer-title">Explorează traseul, pas cu pas.</h2><p>Alege etapele și urmărește ce se schimbă. Este un exemplu ilustrativ; proiectul tău se adaptează obiectivului și aplicațiilor folosite.</p></div><ServiceExplainer kind={service.kind} /></div></section>
 
@@ -81,7 +106,18 @@ export default async function ServiceDetailPage({ params }: PageProps) {
 
       <section className="sd-related" aria-labelledby="related-title"><div className="sd-shell"><div className="sd-section-heading"><p className="sd-eyebrow">Părți din același ecosistem</p><h2 id="related-title">Când se leagă, funcționează mai bine.</h2></div><div className="sd-related-grid">{related.map(item => <Link key={item.slug} href={`/servicii/${item.slug}`} className="sd-related-card"><div className="sd-related-image"><Image src={artwork[item.kind].src} alt={artwork[item.kind].alt} fill sizes="(min-width: 1400px) 240px, (min-width: 1001px) 18vw, (min-width: 521px) 44vw, calc(100vw - 76px)" /></div><div><span className="sd-eyebrow">{item.eyebrow}</span><h3>{item.title}</h3><span className="sd-text-link">Explorează serviciul</span></div></Link>)}</div></div></section>
 
-      <section className="sd-cta" aria-labelledby="service-cta-title"><div className="sd-shell"><div className="sd-cta-card"><Sparkles size={29} strokeWidth={1.4} aria-hidden="true" /><h2 id="service-cta-title">Hai să pornim de la ideea ta.</h2><p>Nu trebuie să ai toate răspunsurile. Spune-ne ce vrei să obții, iar detaliile le clarificăm împreună.</p><Link href={inquiryPath} className="sd-button">Spune-ne despre proiect</Link></div></div></section>
+      <section className="sd-cta" aria-labelledby="service-cta-title">
+        <div className="sd-shell">
+          <div className="sd-cta-card">
+            <div className="sd-cta-copy">
+              <Sparkles size={29} strokeWidth={1.4} aria-hidden="true" />
+              <h2 id="service-cta-title">Hai să pornim de la ideea ta.</h2>
+              <p>Nu trebuie să ai toate răspunsurile. Spune-ne ce vrei să obții, iar detaliile le clarificăm împreună.</p>
+            </div>
+            <Link href={inquiryPath} className="sd-button">Spune-ne despre proiect <ArrowUpRight size={17} aria-hidden="true" /></Link>
+          </div>
+        </div>
+      </section>
     </main></PublicPageTransition>
     <Footer />
   </>;
