@@ -184,4 +184,6 @@ export const webProjects: WebProject[] = [
    { title: "BookEasy", url: "https://www.bookeasy.ro/descopera", thumbnail: "/web-projects/bookeasy-2026-11-18.webp" },
    { title: "ELMONT S.A.", url: "https://elmontz.vercel.app", thumbnail: "/web-projects/elmont-2026-11-18.webp" },
    { title: "Pro Bloc Manager", url: "https://www.pro-bloc-manager.ro/", thumbnail: "/web-projects/pro-bloc-manager-2026-11-19.jpg" },
+   { title: "ServiceFlow", url: "https://www.service-flow.ro/", thumbnail: "/web-projects/serviceflow.webp" },
+   { title: "ManagEasy", url: "https://www.manageasy.ro/", thumbnail: "/web-projects/manageasy.webp" },
 ];

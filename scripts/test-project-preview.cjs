@@ -86,7 +86,11 @@ const html = renderToStaticMarkup(React.createElement(web.default));
 assert.equal((html.match(/<iframe\b/g) || []).length, 0, 'No third-party iframe or page request in initial HTML');
 assert.equal((html.match(/<img\b/g) || []).length, data.webProjects.length, 'Every static thumbnail remains server-rendered');
 assert.equal((html.match(/<button\b/g) || []).length, urls.length, 'Only permitted projects offer live activation');
-assert.equal((html.match(/Explorează site-ul într-o filă nouă\./g) || []).length, 3);
+assert.equal(
+  (html.match(/Explorează site-ul într-o filă nouă\./g) || []).length,
+  data.webProjects.filter(project => !urls.includes(project.url)).length,
+  'Every project without a live preview offers guidance to open its site',
+);
 for (const project of data.webProjects) {
   assert.ok(html.includes(`href="${project.url}"`));
   assert.ok(html.includes(project.thumbnail));
