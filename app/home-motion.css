@@ -48,7 +48,7 @@
 .nl-core-service-marketing { left: 78%; top: 73%; }
 .nl-core-service-automation { left: 72%; top: 29%; }
 .nl-interactive-core.is-ready .nl-core-service-label { left: 0; top: 0; will-change: transform; }
-.nl-core-service-link { position: absolute; left: var(--label-x, 0px); bottom: calc(25px - var(--label-y, 0px)); transform: translateX(-50%); display: flex; align-items: center; gap: 9px; width: max-content; max-width: 210px; padding: 10px 12px; border: 1px solid var(--nl-color-border); border-radius: 10px; background: color-mix(in srgb, var(--nl-color-surface) 93%, transparent); color: var(--nl-color-text); box-shadow: var(--nl-shadow-card); backdrop-filter: blur(10px); pointer-events: auto; transition: border-color .2s, box-shadow .2s; }
+.nl-core-service-link { position: absolute; left: var(--label-x, 0px); bottom: calc(25px - var(--label-y, 0px)); transform: translateX(-50%); display: flex; align-items: center; gap: 9px; width: max-content; max-width: 210px; padding: 10px 12px; border: 1px solid var(--nl-color-border); border-radius: 10px; background: var(--nl-color-surface); color: var(--nl-color-text); box-shadow: var(--nl-shadow-card); pointer-events: auto; transition: border-color .2s, box-shadow .2s; }
 .nl-core-service-link strong { display: block; font-size: 10px; font-weight: 700; line-height: 1.3; letter-spacing: -.01em; }
 .nl-core-service-link small { display: block; margin-top: 4px; font-size: 8px; font-weight: 400; line-height: 1.3; color: var(--nl-color-text-muted); }
 .nl-core-service-link > svg { flex-shrink: 0; color: var(--nl-color-link); }

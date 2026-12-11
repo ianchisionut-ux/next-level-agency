@@ -5,10 +5,9 @@ import { usePathname } from "next/navigation";
 import { publicMotionAllowed, usePublicMotion } from "@/lib/public-transitions";
 
 const alreadyAnimated = "[data-reveal], .nl-hero, [hidden], [aria-hidden='true']";
-const awaitingReveal = "nl-heading-awaiting";
-const visibleFraction = 0.28;
+const revealLead = 12;
 const keyframes: Keyframe[] = [
-  { opacity: 0.08, translate: "0 30px" },
+  { opacity: 0.82, translate: "0 10px" },
   { opacity: 1, translate: "0 0" },
 ];
 
@@ -24,6 +23,7 @@ export default function PublicTypographyMotion() {
     if (headings.length === 0) return;
 
     let active = true;
+    const awaitingEntry = new Set<HTMLElement>();
     const running = new Map<HTMLElement, Animation>();
     const headerInset = Math.max(0, Math.min(Math.ceil(header.getBoundingClientRect().bottom), Math.floor(window.innerHeight / 3)));
     const observer = new IntersectionObserver(entries => {
@@ -31,30 +31,27 @@ export default function PublicTypographyMotion() {
       for (const entry of entries) {
         const heading = entry.target as HTMLElement;
         if (!heading.isConnected) continue;
-        // Rearm after scrolling back above a heading, keeping visible text stable.
-        if (!entry.isIntersecting && entry.boundingClientRect.top >= (entry.rootBounds?.bottom ?? window.innerHeight)) {
-          heading.classList.add(awaitingReveal);
-          running.get(heading)?.cancel();
-          running.delete(heading);
+        if (!entry.isIntersecting) {
+          // A heading that leaves below the viewport can animate on its next entry.
+          if (entry.boundingClientRect.top >= (entry.rootBounds?.bottom ?? window.innerHeight + revealLead)) {
+            awaitingEntry.add(heading);
+            running.get(heading)?.cancel();
+            running.delete(heading);
+          }
           continue;
         }
-        if (!entry.isIntersecting || !heading.classList.contains(awaitingReveal)) continue;
-        const viewportHeight = entry.rootBounds?.height ?? window.innerHeight;
-        const tallHeading = entry.boundingClientRect.height * visibleFraction > viewportHeight;
-        if (!tallHeading && entry.intersectionRatio < visibleFraction) continue;
-        heading.classList.remove(awaitingReveal);
-        if (heading.matches(":focus-within")) continue;
-        const animation = heading.animate(keyframes, { duration: 820, easing: "cubic-bezier(.25, .48, .38, 1)" });
+        if (!awaitingEntry.delete(heading) || heading.matches(":focus-within")) continue;
+        const animation = heading.animate(keyframes, { duration: 360, easing: "cubic-bezier(.2, .65, .35, 1)" });
         running.set(heading, animation);
         const release = () => {
           if (running.get(heading) === animation) running.delete(heading);
         };
         void animation.finished.then(release, release);
       }
-    }, { threshold: [0, visibleFraction], rootMargin: `-${headerInset}px 0px -16px 0px` });
+    }, { threshold: 0, rootMargin: `-${headerInset}px 0px ${revealLead}px 0px` });
 
     headings.forEach(heading => {
-      if (heading.getBoundingClientRect().top >= window.innerHeight) heading.classList.add(awaitingReveal);
+      if (heading.getBoundingClientRect().top >= window.innerHeight) awaitingEntry.add(heading);
       observer.observe(heading);
     });
     return () => {
@@ -62,7 +59,7 @@ export default function PublicTypographyMotion() {
       observer.disconnect();
       running.forEach(animation => animation.cancel());
       running.clear();
-      headings.forEach(heading => heading.classList.remove(awaitingReveal));
+      awaitingEntry.clear();
     };
   }, [motion, pathname]);
 

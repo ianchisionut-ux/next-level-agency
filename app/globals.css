@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@import "lenis/dist/lenis.css";
 @import "./design-tokens.css";
 @import "./public-bands.css";
 @import "./public-font.css";
@@ -98,6 +97,9 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
   * {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
@@ -323,18 +325,6 @@ body:has(.public-marketing-header) [class~="text-white/50"],
 body:has(.public-marketing-header) [class~="text-white/40"],
 body:has(.public-marketing-header) [class~="text-white/30"],
 body:has(.public-marketing-header) [class~="text-white/20"] { color: var(--nl-band-text-muted, var(--nl-color-text-muted)); }
-
-/* Opaque public overlays avoid backdrop compositing while scrolling on touch.
-   Unlayered semantic selectors take precedence over Tailwind's utility layer. */
-@media (max-width: 767px), (pointer: coarse) {
-  .public-marketing-header,
-  .public-cookie-banner {
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-  .public-marketing-header { background-color: var(--color-navy); }
-  .public-cookie-banner { background-color: var(--color-ink); }
-}
 
 .nl-services-section {
   background: linear-gradient(135deg, var(--nl-color-surface-tint), var(--nl-color-surface-subtle) 55%, var(--nl-color-surface-tint));

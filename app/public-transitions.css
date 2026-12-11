@@ -1,12 +1,6 @@
 /* Progressive motion on existing public content. No layout, color or type changes. */
 html:has(.public-marketing-header)::view-transition { pointer-events: none; }
 
-@media screen and (prefers-reduced-motion: no-preference) {
-  .nl-heading-awaiting:not(:focus-within) {
-    opacity: 0.08;
-    translate: 0 30px;
-  }
-}
 ::view-transition-group(.nl-page-enter),
 ::view-transition-group(.nl-page-exit),
 ::view-transition-group(.nl-detail-change) { animation-duration: 200ms; pointer-events: none; }

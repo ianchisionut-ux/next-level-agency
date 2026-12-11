@@ -64,8 +64,11 @@ export default function InteractiveCore() {
           import("three/addons/loaders/GLTFLoader.js"), import("three/addons/environments/RoomEnvironment.js"),
         ]);
         if (disposed) return;
+        if (!visible || document.hidden) { started = false; return; }
+        let viewportWidth = mount.clientWidth, viewportHeight = mount.clientHeight;
+        let pixelRatio = Math.min(window.devicePixelRatio || 1, quality.pixelRatioCap);
         const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.pixelRatioCap));
+        if (viewportWidth > 0 && viewportHeight > 0) renderer.setDrawingBufferSize(viewportWidth, viewportHeight, pixelRatio);
         renderer.setClearColor(0xffffff, 0);
         renderer.outputColorSpace = THREE.SRGBColorSpace;
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -95,7 +98,6 @@ export default function InteractiveCore() {
         let sceneRadius = 2.9;
         let wideScene = false;
         let fitted = false;
-        let viewportWidth = mount.clientWidth, viewportHeight = mount.clientHeight;
         const labelSizes = coreServices.map(() => ({ width: 210, height: 64 }));
         let previousLabels: HeroLabelRect[] = [];
         const defaultDirection = new THREE.Vector3(3, 1.7, 6.9).normalize();
@@ -181,15 +183,20 @@ export default function InteractiveCore() {
         let lastRender = 0;
         let rendering = false;
         let forceRender = true;
+        let modelReady = false;
+        let presented = false;
+        let scrolling = false;
+        let scrollIdleTimer = 0;
         let contextUnavailable = false;
         let released = false;
         const render = (now: number) => {
           frame = 0;
-          if (disposed || contextUnavailable || !visible || document.hidden) return;
+          if (disposed || contextUnavailable || !visible || document.hidden || !modelReady) return;
+          if (scrolling && !forceRender) return;
           if (!forceRender && now - lastRender < 1000 / quality.maxFps) { frame = requestAnimationFrame(render); return; }
           forceRender = false;
           rendering = true;
-          const animating = !pausedRef.current && readPolicy().autoRotate;
+          const animating = !scrolling && !pausedRef.current && readPolicy().autoRotate;
           controls.autoRotate = animating;
           const delta = lastRender ? Math.min((now - lastRender) / 1000, 0.1) : 1 / quality.maxFps;
           const changed = controls.update(delta);
@@ -200,27 +207,60 @@ export default function InteractiveCore() {
           halos.forEach((halo, index) => { (halo.material as Three.SpriteMaterial).opacity = 0.28 + pulse * 0.42 + (animating ? Math.sin(now * 0.0015 + index) * 0.055 : 0); });
           renderer.render(scene, camera); projectLabels(); lastRender = now;
           rendering = false;
-          if (animating || changed || pulse > 0) frame = requestAnimationFrame(render);
+          if (!presented) {
+            presented = true;
+            setReady(true);
+            setStatus("Modelul Blender este interactiv. Trage cu mouse-ul sau degetul pentru rotire.");
+          }
+          if (!scrolling && (animating || changed || pulse > 0)) frame = requestAnimationFrame(render);
         };
-        schedule = () => { if (!rendering) forceRender = true; if (!disposed && !contextUnavailable && visible && !document.hidden && !frame && !rendering) frame = requestAnimationFrame(render); };
+        schedule = () => {
+          if (disposed || contextUnavailable || !visible || document.hidden || !modelReady || rendering) return;
+          forceRender = true;
+          if (!frame) frame = requestAnimationFrame(render);
+        };
+        const viewportScroll = () => {
+          if (!visible || !presented || contextUnavailable || document.hidden) return;
+          // Keep the last sharp frame while the browser is moving the page.
+          scrolling = true;
+          if (!forceRender) { cancelAnimationFrame(frame); frame = 0; }
+          window.clearTimeout(scrollIdleTimer);
+          scrollIdleTimer = window.setTimeout(() => {
+            scrolling = false;
+            lastRender = 0;
+            if (!pausedRef.current && readPolicy().autoRotate) schedule();
+          }, 140);
+        };
+        window.addEventListener("scroll", viewportScroll, { passive: true });
         const labelElements = new Map<Element, number>();
         const resize = new ResizeObserver(entries => {
-          let resizedStage = false;
+          let resized = false;
           entries.forEach(entry => {
             if (entry.target === mount) {
-              viewportWidth = entry.contentRect.width; viewportHeight = entry.contentRect.height;
-              resizedStage = true;
+              const { width, height } = entry.contentRect;
+              const ratio = Math.min(window.devicePixelRatio || 1, readPolicy().pixelRatioCap);
+              if (!width || !height || (width === viewportWidth && height === viewportHeight && ratio === pixelRatio)) return;
+              viewportWidth = width;
+              viewportHeight = height;
+              pixelRatio = ratio;
+              renderer.setDrawingBufferSize(width, height, ratio);
+              fitView();
+              resized = true;
             } else {
               const index = labelElements.get(entry.target);
               if (index === undefined) return;
               const borderBox = entry.borderBoxSize?.[0];
               const box = borderBox ? { width: borderBox.inlineSize, height: borderBox.blockSize } : entry.target.getBoundingClientRect();
-              if (box.width > 0 && box.height > 0) labelSizes[index] = { width: box.width, height: box.height };
+              if (box.width > 0 && box.height > 0 && (box.width !== labelSizes[index].width || box.height !== labelSizes[index].height)) {
+                labelSizes[index] = { width: box.width, height: box.height };
+                resized = true;
+              }
             }
           });
-          previousLabels = [];
-          if (resizedStage && viewportWidth > 0 && viewportHeight > 0) { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, readPolicy().pixelRatioCap)); renderer.setSize(viewportWidth, viewportHeight, false); fitView(); }
-          schedule();
+          if (resized) {
+            previousLabels = [];
+            schedule();
+          }
         });
         resize.observe(mount);
         serviceLabels.current.forEach((label, index) => {
@@ -241,6 +281,8 @@ export default function InteractiveCore() {
           energy?.dispose(); energy = null;
           resetLabels();
           cancelAnimationFrame(frame);
+          window.clearTimeout(scrollIdleTimer);
+          window.removeEventListener("scroll", viewportScroll);
           resize.disconnect();
           controls.dispose();
           renderer.domElement.removeEventListener("webglcontextlost", contextLost);
@@ -315,8 +357,7 @@ export default function InteractiveCore() {
           rotate: (x, y) => { stage.rotation.y += x; stage.rotation.x += y; schedule(); },
           zoom: factor => { const length = Math.max(controls.minDistance, Math.min(controls.maxDistance, camera.position.length() * factor)); camera.position.setLength(length); controls.update(); schedule(); },
         };
-        renderer.render(scene, camera); projectLabels();
-        setReady(true); setStatus("Modelul Blender este interactiv. Trage cu mouse-ul sau degetul pentru rotire.");
+        modelReady = true;
         schedule();
       } catch {
         if (!disposed) { release(); setFailed(true); setStatus("Modelul 3D nu se poate încărca. Se afișează imaginea de rezervă."); }
