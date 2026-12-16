@@ -3,123 +3,120 @@ import { ensureFreshToken } from "@/lib/token-refresh";
 import { publishToFacebook, publishToInstagram } from "@/lib/publishers/meta";
 import { publishToTikTok } from "@/lib/publishers/tiktok";
 import { publishToGoogleBusiness } from "@/lib/publishers/google-business";
-import type { Platform } from "@prisma/client";
+import type { Platform, PostVariant, ConnectedAccount } from "@prisma/client";
+import { Prisma } from "@prisma/client";
+import { requiresReview } from "@/lib/editorial-format";
+import { validApproval } from "@/lib/editorial-approval";
 
 const MAX_RETRIES = 3;
+type Target = PostVariant & { account: ConnectedAccount };
 
-/**
- * Preia toate variantele PENDING programate pana acum si incearca sa le publice.
- * Se apeleaza din cron (vezi app/api/cron/publish/route.ts).
- */
-export async function processScheduledVariants() {
+// A direct composer request is scoped to its new post. The authenticated cron
+// picks up the rest, including variants deferred to a later minute.
+export async function processScheduledVariants(onlyPostId?: string) {
   const now = new Date();
-
   const duePosts = await prisma.post.findMany({
     where: {
+      ...(onlyPostId ? { id: onlyPostId } : {}),
       status: "SCHEDULED",
-      variants: { some: {} },
       scheduledAt: { lte: now },
+      variants: { some: { status: "PENDING", OR: [{ scheduledAt: null }, { scheduledAt: { lte: now } }] } },
     },
-    include: {
-      variants: { include: { account: true } },
-    },
+    include: { variants: { include: { account: true } } },
+    orderBy: [{ scheduledAt: "asc" }, { id: "asc" }],
+    take: 4,
   });
-
   const results: Array<{ postId: string; variantId: string; success: boolean }> = [];
 
   for (const post of duePosts) {
-    // The calendar may have changed since the selection. Only claim this revision once.
-    const claimed = await prisma.post.updateMany({
-      where: { id: post.id, status: "SCHEDULED", updatedAt: post.updatedAt, scheduledAt: { lte: now } },
-      data: { status: "PUBLISHING" },
-    });
+    // Don't publish an orphan, a changed payload or a revoked owner's approval.
+    const current = { id: post.id, status: "SCHEDULED" as const, updatedAt: post.updatedAt, scheduledAt: { lte: now } };
+    if (post.manualDraft || !(await validApproval(post))) {
+      const untouched = post.variants.every(v => v.status === "PENDING" && !v.publishedAt && !v.externalPostId);
+      await prisma.post.updateMany({
+        where: current,
+        data: { status: untouched ? "DRAFT" : "PARTIALLY_PUBLISHED", editorialApproval: Prisma.DbNull },
+      });
+      continue;
+    }
+    const claimed = await prisma.post.updateMany({ where: current, data: { status: "PUBLISHING" } });
     if (!claimed.count) continue;
 
-    for (const variant of post.variants) {
-      if (variant.status !== "PENDING") continue;
-
-      const dueTime = variant.scheduledAt ?? post.scheduledAt;
-      if (dueTime && dueTime > now) continue; // override per-platforma inca nu a ajuns
-
-      const result = await publishVariant(variant.id);
+    const due = post.variants.filter(v => v.status === "PENDING" && (!v.scheduledAt || v.scheduledAt <= now));
+    await Promise.all(due.map(async variant => {
+      const result = await publishVariant(variant, post.workspaceId, true);
       results.push({ postId: post.id, variantId: variant.id, success: result.success });
-    }
-
-    // Recalculeaza statusul global al Post-ului dupa ce toate variantele au fost incercate
+    }));
     await recomputePostStatus(post.id);
   }
-
   return results;
 }
 
-async function publishVariant(variantId: string) {
-  const variant = await prisma.postVariant.findUniqueOrThrow({
-    where: { id: variantId },
-    include: { account: true },
+async function publishVariant(variant: Target, workspaceId: string, automatic: boolean) {
+  // A second worker or a manual retry may race the first worker.
+  const claimed = await prisma.postVariant.updateMany({
+    where: {
+      id: variant.id, postId: variant.postId, status: variant.status,
+      publishedAt: null, externalPostId: null,
+      post: automatic ? { status: "PUBLISHING" } : { status: { notIn: ["DRAFT", "PUBLISHING"] } },
+    },
+    data: { status: "PUBLISHING", ...(automatic ? {} : { retryCount: 0, errorLog: null }) },
   });
+  if (!claimed.count) return { success: false, error: "Varianta a fost deja preluată sau modificată." };
 
-  await prisma.postVariant.update({
-    where: { id: variantId },
-    data: { status: "PUBLISHING" },
-  });
-
-  const accessToken = await ensureFreshToken(variant.account);
-  let result: { success: boolean; externalPostId?: string; error?: string };
-
+  let result: { success: boolean; externalPostId?: string; error?: string; retryable?: boolean };
   try {
-    result = await dispatchToPlatform(variant.platform, {
-      accessToken,
-      externalId: variant.account.externalId,
-      content: variant.content,
-      mediaUrls: variant.mediaUrls,
-      publishFormat: variant.publishFormat as "POST" | "STORY" | "REEL",
-      platformSettings: variant.platformSettings as Record<string, unknown> | null,
-    });
-  } catch (err) {
-    result = { success: false, error: err instanceof Error ? err.message : "Eroare necunoscuta" };
+    if (!variant.account.isActive || variant.account.workspaceId !== workspaceId || variant.account.platform !== variant.platform) {
+      result = { success: false, error: "Destinația nu mai este activă în acest spațiu.", retryable: false };
+    } else {
+      const accessToken = await ensureFreshToken(variant.account);
+      result = await dispatchToPlatform(variant.platform, {
+        accessToken,
+        externalId: variant.account.externalId,
+        content: variant.content,
+        mediaUrls: variant.mediaUrls,
+        publishFormat: variant.publishFormat as "POST" | "STORY" | "REEL",
+        platformSettings: variant.platformSettings as Record<string, unknown> | null,
+      });
+    }
+  } catch {
+    result = { success: false, retryable: false, error: "Verifică autorizarea contului și rezultatul pe platformă înainte de a reîncerca." };
   }
 
   if (result.success) {
     await prisma.postVariant.update({
-      where: { id: variantId },
-      data: {
-        status: "PUBLISHED",
-        externalPostId: result.externalPostId,
-        publishedAt: new Date(),
-        errorLog: null,
-      },
+      where: { id: variant.id },
+      data: { status: "PUBLISHED", externalPostId: result.externalPostId, publishedAt: new Date(), errorLog: null },
     });
   } else {
-    const shouldRetry = variant.retryCount < MAX_RETRIES;
+    // A lost response to media_publish may actually mean it went live.
+    // Retry Meta only if preparation failed before the final API request.
+    const meta = variant.platform === "FACEBOOK" || variant.platform === "INSTAGRAM";
+    const safeToRetry = meta ? result.retryable === true : result.retryable !== false;
     await prisma.postVariant.update({
-      where: { id: variantId },
+      where: { id: variant.id },
       data: {
-        status: shouldRetry ? "PENDING" : "FAILED",
-        errorLog: result.error,
+        status: safeToRetry && (automatic ? variant.retryCount : 0) < MAX_RETRIES ? "PENDING" : "FAILED",
+        errorLog: result.error || "Publicarea nu s-a putut confirma.",
         retryCount: { increment: 1 },
       },
     });
   }
-
   return result;
 }
 
-/**
- * Publica o varianta IMEDIAT, sincron - nu doar o marcheaza ca "gata acum"
- * si asteapta urmatorul ciclu de cron extern (care poate fi la minute
- * distanta). Folosita de butonul "Publică acum" din UI, atat pentru
- * variante FAILED cat si PENDING (programate dar inca neincercate).
- */
 export async function publishVariantNow(variantId: string) {
-  // Resetam contorul de reincercari - o interventie manuala a userului
-  // merita un buget complet de reincercari automate, nu doar ce mai ramasese.
-  await prisma.postVariant.update({
+  const target = await prisma.postVariant.findUniqueOrThrow({
     where: { id: variantId },
-    data: { retryCount: 0, errorLog: null },
+    include: { account: true, post: { include: { variants: true } } },
   });
-  const result = await publishVariant(variantId);
-  const variant = await prisma.postVariant.findUniqueOrThrow({ where: { id: variantId } });
-  await recomputePostStatus(variant.postId);
+  const { post } = target;
+  if (post.status === "DRAFT" || post.status === "PUBLISHING" || post.manualDraft || post.editorialApproval ||
+      requiresReview(post.campaignId, post.variants) || !["PENDING", "FAILED"].includes(target.status)) {
+    return { success: false, error: "Această postare nu permite publicarea imediată." };
+  }
+  const result = await publishVariant(target, post.workspaceId, false);
+  await recomputePostStatus(post.id);
   return result;
 }
 
@@ -174,8 +171,14 @@ async function recomputePostStatus(postId: string) {
   const variants = await prisma.postVariant.findMany({ where: { postId } });
   if (!variants.length) return;
 
-  const allDone = variants.every((v) => v.status === "PUBLISHED" || v.status === "FAILED");
-  if (!allDone) return; // mai sunt variante PENDING/PUBLISHING (retry in asteptare)
+  if (variants.some(v => v.status === "PUBLISHING")) return;
+  if (variants.some(v => v.status === "PENDING")) {
+    await prisma.post.updateMany({
+      where: { id: postId, status: "PUBLISHING" },
+      data: { status: "SCHEDULED" },
+    });
+    return;
+  }
 
   const allPublished = variants.every((v) => v.status === "PUBLISHED");
   const allFailed = variants.every((v) => v.status === "FAILED");

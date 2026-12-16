@@ -1,4 +1,5 @@
-import { PlatformKey } from "@/lib/platform-meta";
+import { useState } from "react";
+import { PLATFORM_META, PlatformKey } from "@/lib/platform-meta";
 import { PlatformIcon } from "@/app/components/ui/platform-icon";
 
 interface Props {
@@ -6,9 +7,26 @@ interface Props {
   content: string;
   mediaUrls: string[];
   accountName: string;
+  story?: boolean;
 }
 
-export function PlatformPreview({ platform, content, mediaUrls, accountName }: Props) {
+export function PlatformPreview({ platform, content, mediaUrls, accountName, story }: Props) {
+  if (story) {
+    return (
+      <div className="max-w-[230px] mx-auto">
+        <div className="mb-2 flex items-center gap-2 text-xs">
+          <PlatformIcon platform={platform} size={16} />
+          {PLATFORM_META[platform].label} · Story
+        </div>
+        <p className="mb-2 break-words text-xs font-semibold">{accountName}</p>
+        <div className="flex aspect-[9/16] items-center justify-center rounded-xl bg-black text-white overflow-hidden">
+          {mediaUrls.length === 1
+            ? <MetaMedia key={mediaUrls[0]} mediaUrls={mediaUrls} />
+            : <span className="p-3 text-center text-sm">Alege un singur fișier.</span>}
+        </div>
+      </div>
+    );
+  }
   switch (platform) {
     case "FACEBOOK":
       return <FacebookPreview content={content} mediaUrls={mediaUrls} accountName={accountName} />;
@@ -19,6 +37,26 @@ export function PlatformPreview({ platform, content, mediaUrls, accountName }: P
     case "GOOGLE_BUSINESS":
       return <GoogleBusinessPreview content={content} mediaUrls={mediaUrls} accountName={accountName} />;
   }
+}
+
+function MetaMedia({ mediaUrls }: { mediaUrls: string[] }) {
+  const [index, setIndex] = useState(0);
+  const url = mediaUrls[index];
+  if (!url) return null;
+  return (
+    <div className="w-full">
+      {/\.(mp4|mov)(?:[?#]|$)/i.test(url)
+        ? <video key={url} src={url} className="w-full object-contain max-h-[405px]" playsInline controls preload="metadata" />
+        : <img src={url} alt={`Imaginea ${index+1} din ${mediaUrls.length}`} className="w-full object-contain max-h-[405px]" />}
+      {mediaUrls.length > 1 && (
+        <div className="flex items-center justify-center gap-2 text-sm">
+          <button type="button" className="size-9 disabled:opacity-30" disabled={!index} aria-label="Fotografia anterioară" onClick={() => setIndex(index-1)}>←</button>
+          <span aria-live="polite">{index+1} din {mediaUrls.length}</span>
+          <button type="button" className="size-9 disabled:opacity-30" disabled={index === mediaUrls.length - 1} aria-label="Fotografia următoare" onClick={() => setIndex(index+1)}>→</button>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function Avatar({ name }: { name: string }) {
@@ -42,9 +80,7 @@ function FacebookPreview({ content, mediaUrls, accountName }: Omit<Props, "platf
       <p className="px-3 pb-3 text-sm whitespace-pre-wrap break-words">
         {content || <span className="text-neutral-400">Textul postării apare aici…</span>}
       </p>
-      {mediaUrls[0] && (
-        <img src={mediaUrls[0]} alt="" className="w-full aspect-square object-cover" />
-      )}
+      <MetaMedia key={mediaUrls.join("|")} mediaUrls={mediaUrls} />
       <div className="flex items-center justify-around border-t border-neutral-200 py-2 text-xs text-neutral-500">
         <span>👍 Apreciază</span>
         <span>💬 Comentează</span>
@@ -66,7 +102,7 @@ function InstagramPreview({ content, mediaUrls, accountName }: Omit<Props, "plat
         <p className="text-sm font-semibold">{accountName || "cont_ig"}</p>
       </div>
       {mediaUrls[0] ? (
-        <img src={mediaUrls[0]} alt="" className="w-full aspect-square object-cover" />
+        <MetaMedia key={mediaUrls.join("|")} mediaUrls={mediaUrls} />
       ) : (
         <div className="w-full aspect-square bg-neutral-100 flex items-center justify-center text-neutral-400 text-sm">
           Instagram necesită o imagine sau un video

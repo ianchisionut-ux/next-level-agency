@@ -1,379 +1,269 @@
-/**
- * Publisher pentru Facebook Pages si Instagram Business, via Meta Graph API.
- * Docs: https://developers.facebook.com/docs/graph-api
- *
- * Necesita:
- * - accessToken cu permisiuni pages_manage_posts (FB) / instagram_content_publish (IG)
- * - externalId = page-id (FB) sau ig-user-id (IG)
- */
-
-const GRAPH_VERSION = "v21.0";
-const GRAPH_BASE = `https://graph.facebook.com/${GRAPH_VERSION}`;
+// Publishing and analytics are versioned separately so a publisher update
+// does not change the existing metrics endpoints.
+const PUBLISH_BASE = "https://graph.facebook.com/v25.0";
+const GRAPH_BASE = "https://graph.facebook.com/v21.0";
+const PUBLISH_TIMEOUT_MS = 80_000;
 
 export interface PublishResult {
   success: boolean;
   externalPostId?: string;
   error?: string;
+  /** True only for transient failures before the final publication request. */
+  retryable?: boolean;
 }
 
-function isVideoUrl(url: string): boolean {
-  return /\.(mp4|mov|m4v)(\?|$)/i.test(url);
-}
-
-/**
- * Publica un video pe Facebook ca REEL, folosind API-ul dedicat Reels
- * (diferit de /videos obisnuit - acela posteaza pe Feed, nu apare in tab-ul
- * Reels). Flux in 3 pasi, documentat de Meta:
- *   1. upload_phase=start  -> returneaza video_id + upload_url
- *   2. upload catre upload_url, cu header file_url (Meta descarca singur
- *      de la Vercel Blob, nu trecem binarul prin serverul nostru)
- *   3. upload_phase=finish -> ataseaza descrierea si publica (sau programeaza)
- * Docs: https://developers.facebook.com/docs/video-api/guides/reels-publishing
- */
-async function publishFacebookReel(params: {
-  pageId: string;
+interface PublishInput {
   accessToken: string;
   content: string;
-  videoUrl: string;
+  mediaUrls: string[];
+  publishFormat?: "POST" | "STORY" | "REEL";
+}
+
+interface FacebookInput extends PublishInput {
+  pageId: string;
+  /** Unix time in seconds, for native Facebook scheduling only. */
   scheduledPublishTime?: number;
-}): Promise<PublishResult> {
-  const { pageId, accessToken, content, videoUrl, scheduledPublishTime } = params;
+}
 
-  try {
-    // Pas 1: initializeaza sesiunea de upload
-    const startRes = await fetch(
-      `${GRAPH_BASE}/${pageId}/video_reels?upload_phase=start&access_token=${accessToken}`,
-      { method: "POST" }
-    );
-    const startData = await startRes.json();
-    if (!startRes.ok) {
-      throw new Error(startData.error?.message || "Eroare la inițializarea Reels-ului");
+class MetaError extends Error {
+  constructor(message: string, readonly retryable = false) {
+    super(message);
+  }
+}
+
+function failure(err: unknown): PublishResult {
+  return {
+    success: false,
+    error: err instanceof MetaError ? err.message : "Eroare neașteptată la comunicarea cu Meta.",
+    retryable: err instanceof MetaError && err.retryable,
+  };
+}
+
+function checkMedia(platform: "FACEBOOK" | "INSTAGRAM", input: PublishInput) {
+  const { mediaUrls, publishFormat = "POST" } = input;
+  if (!["POST", "REEL", "STORY"].includes(publishFormat)) throw new MetaError("Format necunoscut.");
+  if (publishFormat === "STORY" && mediaUrls.length !== 1) {
+    throw new MetaError("Un Story necesită o singură imagine sau un singur video.");
+  }
+  if (platform === "INSTAGRAM" && mediaUrls.length === 0) {
+    throw new MetaError("Adaugă o imagine sau un video pentru Instagram.");
+  }
+  const paths = mediaUrls.map(url => {
+    const media = URL.parse(url);
+    if (!media || media.protocol !== "https:" || media.username || media.password) {
+      throw new MetaError("Folosește adrese HTTPS publice pentru fișiere.");
     }
-    const { video_id: videoId, upload_url: uploadUrl } = startData;
+    return media.pathname;
+  });
+  const image = platform === "FACEBOOK" ? /\.(jpe?g|png)$/i : /\.jpe?g$/i;
+  const video = paths.length === 1 && /\.(mp4|mov)$/i.test(paths[0]);
+  if (publishFormat === "REEL" && !video) throw new MetaError("Un Reel necesită un singur video MP4 sau MOV.");
+  if (paths.length > 10 || (paths.length > 1 && !paths.every(path => image.test(path)))) {
+    throw new MetaError("Pentru un carusel alege între 2 și 10 fotografii JPEG.");
+  }
+  if (publishFormat === "STORY" && !video && !image.test(paths[0])) {
+    throw new MetaError("Fișierul pentru Story trebuie să fie o fotografie JPEG sau un video MP4 ori MOV.");
+  }
+  return video;
+}
 
-    // Pas 2: Meta prelucreaza video-ul direct de la URL-ul public (Vercel Blob)
-    const uploadRes = await fetch(uploadUrl, {
-      method: "POST",
-      headers: {
-        Authorization: `OAuth ${accessToken}`,
-        file_url: videoUrl,
-      },
-    });
-    const uploadData = await uploadRes.json();
-    if (!uploadRes.ok || uploadData.success === false) {
-      throw new Error("Eroare la încărcarea video-ului pentru Reels");
+type MetaResponse = {
+  id?: string;
+  post_id?: string;
+  video_id?: string;
+  upload_url?: string;
+  status_code?: string;
+  success?: boolean;
+  error?: { message?: string; is_transient?: boolean };
+};
+
+const UNCONFIRMED = "Meta nu a confirmat publicarea. Verifică postarea în rețeaua socială înainte de o nouă încercare.";
+
+function requireId(value: unknown): string {
+  if (typeof value === "number" && Number.isSafeInteger(value)) return String(value);
+  if (typeof value === "string" && /^[a-zA-Z0-9_-]+$/.test(value)) return value;
+  throw new MetaError(UNCONFIRMED);
+}
+
+function published(id: unknown): PublishResult {
+  return { success: true, externalPostId: requireId(id) };
+}
+
+function metaClient(token: string) {
+  const deadline = Date.now() + PUBLISH_TIMEOUT_MS;
+  const authorization = { Authorization: `Bearer ${token}` };
+  async function request(url: string, init: RequestInit, isPublication: boolean): Promise<MetaResponse> {
+    const remaining = deadline - Date.now();
+    // Do not start a publish with too little time left to receive the receipt.
+    if (remaining < (isPublication ? 5_000 : 100)) throw new MetaError("Pregătirea fișierelor a durat prea mult.", true);
+    let response: Response;
+    let data: MetaResponse;
+    try {
+      response = await fetch(url, {
+        ...init, redirect: "error", cache: "no-store",
+        signal: AbortSignal.timeout(Math.min(remaining, 30_000)),
+      });
+      data = await response.json();
+    } catch {
+      // A timeout after sending the final request could mean the post is already live.
+      throw new MetaError(isPublication ? UNCONFIRMED : "Nu s-a putut contacta Meta pentru pregătirea postării.", !isPublication);
     }
+    if (!response.ok || !data || data.error || data.success === false) {
+      const temporary = response.status >= 500 || response.status === 429 || data?.error?.is_transient === true;
+      if (temporary && isPublication) throw new MetaError(UNCONFIRMED);
+      const message = data?.error?.message;
+      throw new MetaError(
+        typeof message === "string" && message.length
+          ? message.replaceAll(token, "[redactat]").replace(/https?:\/\/\S+/gi, "[link]").slice(0, 360)
+          : "Meta a respins cererea.",
+        temporary && !isPublication
+      );
+    }
+    return data;
+  }
 
-    // Pas 3: finalizeaza - publica imediat sau programeaza
-    const finishParams = new URLSearchParams({
-      upload_phase: "finish",
-      video_id: videoId,
+  return {
+    post(path: string, body: Record<string, unknown>, stage: "prepare" | "publish") {
+      return request(`${PUBLISH_BASE}/${path}`, {
+        method: "POST",
+        headers: { ...authorization, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }, stage === "publish");
+    },
+    upload(uploadUrl: string | undefined, videoUrl: string) {
+      const url = uploadUrl && URL.parse(uploadUrl);
+      if (!url || url.origin !== "https://rupload.facebook.com" || url.username || url.password) {
+        throw new MetaError("Adresa de încărcare video primită de la Meta este nevalidă.");
+      }
+      return request(url.href, {
+        method: "POST", headers: { Authorization: `OAuth ${token}`, file_url: videoUrl },
+      }, false);
+    },
+    async waitForInstagram(ids: string[]) {
+      // Check all containers together. A slow child must never be silently omitted.
+      let pending = ids;
+      for (const delay of [1_500, 60_000]) {
+        if (deadline - Date.now() < delay + 5_000) break;
+        await new Promise(resolve => setTimeout(resolve, delay));
+        const statuses = await Promise.all(pending.map(id =>
+          request(`${PUBLISH_BASE}/${id}?fields=status_code`, { headers: authorization }, false)
+        ));
+        pending = pending.filter((_, index) => {
+          switch (statuses[index].status_code) {
+            case "FINISHED": return false;
+            case "IN_PROGRESS": return true;
+            case "PUBLISHED": throw new MetaError("Instagram a publicat deja materialul.");
+            case "EXPIRED": throw new MetaError("Containerul Instagram a expirat.");
+            case "ERROR": throw new MetaError("Instagram nu a putut procesa fișierul. Verifică formatul și dimensiunea.");
+            default: throw new MetaError("Instagram nu a confirmat starea fișierului.");
+          }
+        });
+        if (!pending.length) return;
+      }
+      throw new MetaError("Instagram încă procesează materialul.", true);
+    },
+  };
+}
+
+type MetaClient = ReturnType<typeof metaClient>;
+
+// https://developers.facebook.com/docs/page-stories-api/
+// https://developers.facebook.com/docs/video-api/guides/reels-publishing
+async function publishFacebookVideo(client: MetaClient, input: FacebookInput) {
+  const { pageId, mediaUrls, content, scheduledPublishTime } = input;
+  const story = input.publishFormat === "STORY";
+  const path = `${pageId}/${story ? "video_stories" : "video_reels"}`;
+  const session = await client.post(path, { upload_phase: "start" }, "prepare");
+  const video_id = requireId(session.video_id);
+  const uploaded = await client.upload(session.upload_url, mediaUrls[0]);
+  if (uploaded.success !== true) throw new MetaError("Facebook nu a confirmat încărcarea clipului.");
+  const finish = await client.post(path, {
+    upload_phase: "finish", video_id,
+    ...(!story && {
       description: content,
-      access_token: accessToken,
-    });
-    if (scheduledPublishTime) {
-      finishParams.set("video_state", "SCHEDULED");
-      finishParams.set("scheduled_publish_time", String(scheduledPublishTime));
-    } else {
-      finishParams.set("video_state", "PUBLISHED");
-    }
-
-    const finishRes = await fetch(`${GRAPH_BASE}/${pageId}/video_reels?${finishParams.toString()}`, {
-      method: "POST",
-    });
-    const finishData = await finishRes.json();
-    if (!finishRes.ok || finishData.success === false) {
-      throw new Error(finishData.error?.message || "Eroare la finalizarea Reels-ului");
-    }
-
-    return { success: true, externalPostId: videoId };
-  } catch (err) {
-    return { success: false, error: err instanceof Error ? err.message : "Eroare necunoscuta" };
-  }
+      video_state: scheduledPublishTime ? "SCHEDULED" : "PUBLISHED",
+      ...(scheduledPublishTime && { scheduled_publish_time: scheduledPublishTime }),
+    }),
+  }, "publish");
+  if (finish.success !== true) throw new MetaError(UNCONFIRMED);
+  return published(story ? finish.post_id : video_id);
 }
 
-/**
- * Publica o poza pe Facebook ca STORY (dispare dupa 24h). Flux in 2 pasi:
- *   1. /page_id/photos cu published=false -> incarca poza fara s-o publice, returneaza photo_id
- *   2. /page_id/photo_stories cu photo_id -> o transforma efectiv in story
- * Docs: https://developers.facebook.com/docs/page-stories-api/
- */
-async function publishFacebookPhotoStory(params: {
-  pageId: string;
-  accessToken: string;
-  photoUrl: string;
-}): Promise<PublishResult> {
-  const { pageId, accessToken, photoUrl } = params;
+// https://developers.facebook.com/docs/graph-api/reference/page/photos/
+export async function publishToFacebook(input: FacebookInput): Promise<PublishResult> {
+  const { pageId, accessToken, content, mediaUrls, scheduledPublishTime, publishFormat = "POST" } = input;
   try {
-    const uploadRes = await fetch(`${GRAPH_BASE}/${pageId}/photos`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url: photoUrl, published: false, access_token: accessToken }),
-    });
-    const uploadData = await uploadRes.json();
-    if (!uploadRes.ok) throw new Error(uploadData.error?.message || "Eroare la încărcarea pozei pentru story");
-
-    const storyRes = await fetch(`${GRAPH_BASE}/${pageId}/photo_stories`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ photo_id: uploadData.id, access_token: accessToken }),
-    });
-    const storyData = await storyRes.json();
-    if (!storyRes.ok) throw new Error(storyData.error?.message || "Eroare la publicarea story-ului");
-
-    return { success: true, externalPostId: storyData.post_id || storyData.id || uploadData.id };
-  } catch (err) {
-    return { success: false, error: err instanceof Error ? err.message : "Eroare necunoscuta" };
-  }
-}
-
-/**
- * Publica un video pe Facebook ca STORY (dispare dupa 24h). Acelasi flux in
- * 3 pasi ca la Reels, dar pe endpoint-ul /video_stories in loc de /video_reels.
- * Docs: https://developers.facebook.com/docs/page-stories-api/
- */
-async function publishFacebookVideoStory(params: {
-  pageId: string;
-  accessToken: string;
-  videoUrl: string;
-}): Promise<PublishResult> {
-  const { pageId, accessToken, videoUrl } = params;
-  try {
-    const startRes = await fetch(
-      `${GRAPH_BASE}/${pageId}/video_stories?upload_phase=start&access_token=${accessToken}`,
-      { method: "POST" }
-    );
-    const startData = await startRes.json();
-    if (!startRes.ok) throw new Error(startData.error?.message || "Eroare la inițializarea story-ului video");
-    const { video_id: videoId, upload_url: uploadUrl } = startData;
-
-    const uploadRes = await fetch(uploadUrl, {
-      method: "POST",
-      headers: { Authorization: `OAuth ${accessToken}`, file_url: videoUrl },
-    });
-    const uploadData = await uploadRes.json();
-    if (!uploadRes.ok || uploadData.success === false) {
-      throw new Error("Eroare la încărcarea video-ului pentru story");
-    }
-
-    const finishRes = await fetch(`${GRAPH_BASE}/${pageId}/video_stories`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ video_id: videoId, upload_phase: "finish", access_token: accessToken }),
-    });
-    const finishData = await finishRes.json();
-    if (!finishRes.ok || finishData.success === false) {
-      throw new Error(finishData.error?.message || "Eroare la finalizarea story-ului video");
-    }
-
-    return { success: true, externalPostId: videoId };
-  } catch (err) {
-    return { success: false, error: err instanceof Error ? err.message : "Eroare necunoscuta" };
-  }
-}
-
-export async function publishToFacebook(params: {
-  pageId: string;
-  accessToken: string;
-  content: string;
-  mediaUrls: string[];
-  /** Unix timestamp (secunde) - daca e furnizat, folosim programarea NATIVA
-   * Meta (published: false + scheduled_publish_time), in loc sa publicam
-   * imediat. Util mai ales pentru video, caruia Meta ii ia timp sa il
-   * proceseze - il urcam din timp, iar Meta il publica exact la ora fixata.
-   * Nu se aplica la Stories - Meta nu suporta programare nativa pentru ele. */
-  scheduledPublishTime?: number;
-  /** Ales explicit in Composer: "POST" (Feed normal), "STORY" (dispare in
-   * 24h) sau "REEL" (video, apare in tab-ul Reels). Implicit "POST". */
-  publishFormat?: "POST" | "STORY" | "REEL";
-}): Promise<PublishResult> {
-  const { pageId, accessToken, content, mediaUrls, scheduledPublishTime, publishFormat = "POST" } = params;
-
-  try {
-    if (publishFormat === "STORY") {
-      if (mediaUrls.length === 0) {
-        return { success: false, error: "Un story are nevoie de o poză sau un video" };
-      }
-      const firstUrl = mediaUrls[0];
-      return isVideoUrl(firstUrl)
-        ? await publishFacebookVideoStory({ pageId, accessToken, videoUrl: firstUrl })
-        : await publishFacebookPhotoStory({ pageId, accessToken, photoUrl: firstUrl });
-    }
-
-    // Fara media -> postare simpla pe /feed
-    if (mediaUrls.length === 0) {
-      const body: Record<string, unknown> = { message: content, access_token: accessToken };
-      if (scheduledPublishTime) {
-        body.published = false;
-        body.scheduled_publish_time = scheduledPublishTime;
-      }
-      const res = await fetch(`${GRAPH_BASE}/${pageId}/feed`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error?.message || "Eroare necunoscuta");
-      return { success: true, externalPostId: data.id };
-    }
-
-    const firstUrl = mediaUrls[0];
-
-    if (isVideoUrl(firstUrl)) {
-      // Ales explicit "Reel" -> API dedicat Reels, apare in tab-ul Reels.
-      if (publishFormat === "REEL") {
-        return await publishFacebookReel({ pageId, accessToken, content, videoUrl: firstUrl, scheduledPublishTime });
-      }
-
-      // "Postare" normala -> video pe Feed, ca o postare obisnuita.
-      const body: Record<string, unknown> = {
-        file_url: firstUrl,
-        description: content,
-        access_token: accessToken,
-      };
-      if (scheduledPublishTime) {
-        body.published = false;
-        body.scheduled_publish_time = scheduledPublishTime;
-      }
-      const res = await fetch(`${GRAPH_BASE}/${pageId}/videos`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error?.message || "Eroare la publicarea video");
-      return { success: true, externalPostId: data.id };
-    }
-
-    // Poza -> /photos (prima imagine ca postare simpla)
-    const res = await fetch(`${GRAPH_BASE}/${pageId}/photos`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        url: firstUrl,
-        caption: content,
-        access_token: accessToken,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error?.message || "Eroare necunoscuta");
-    return { success: true, externalPostId: data.post_id || data.id };
-  } catch (err) {
-    return { success: false, error: err instanceof Error ? err.message : "Eroare necunoscuta" };
-  }
-}
-
-export async function publishToInstagram(params: {
-  igUserId: string;
-  accessToken: string;
-  content: string;
-  mediaUrls: string[];
-  /** Ales explicit in Composer: "POST" (Feed/grid normal), "STORY" (dispare
-   * in 24h, fara caption - Instagram nu suporta text pe Stories) sau "REEL"
-   * (doar video, apare in tab-ul Reels). Implicit "POST". */
-  publishFormat?: "POST" | "STORY" | "REEL";
-}): Promise<PublishResult> {
-  const { igUserId, accessToken, content, mediaUrls, publishFormat = "POST" } = params;
-
-  if (mediaUrls.length === 0) {
-    return { success: false, error: "Instagram necesita cel putin o imagine sau un video" };
-  }
-
-  const firstUrl = mediaUrls[0];
-  const isVideo = isVideoUrl(firstUrl);
-
-  try {
-    // Pas 1: creeaza media container. Pentru video (Reels/Stories), Instagram
-    // proceseaza asincron - containerul nu e gata instant ca la poze.
-    const containerBody: Record<string, unknown> = { access_token: accessToken };
-
-    if (publishFormat === "STORY") {
-      // Instagram nu accepta caption pe Stories - textul scris de user, daca
-      // exista, e pur si simplu ignorat de API oricum, dar nu il trimitem deloc.
-      containerBody.media_type = "STORIES";
-      if (isVideo) containerBody.video_url = firstUrl;
-      else containerBody.image_url = firstUrl;
-    } else {
-      containerBody.caption = content;
-      if (isVideo) {
-        containerBody.media_type = publishFormat === "REEL" ? "REELS" : "VIDEO";
-        containerBody.video_url = firstUrl;
-      } else {
-        containerBody.image_url = firstUrl;
-      }
-    }
-
-    const containerRes = await fetch(`${GRAPH_BASE}/${igUserId}/media`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(containerBody),
-    });
-    const containerData = await containerRes.json();
-    if (!containerRes.ok) {
-      throw new Error(containerData.error?.message || "Eroare la crearea containerului");
-    }
-
-    // Pentru video, asteptam ca Instagram sa termine procesarea (status_code
-    // FINISHED) inainte sa publicam - de obicei dureaza intre 10-60s.
-    if (isVideo) {
-      const ready = await waitForContainerReady(containerData.id, accessToken);
-      if (!ready) {
-        return {
-          success: false,
-          error: "Instagram nu a terminat procesarea video-ului la timp. Va fi reîncercat automat.",
-        };
-      }
-    }
-
-    // Pas 2: publica containerul. Chiar si pentru poze, Meta uneori raspunde
-    // cu "Media ID is not available" (cod 9007) - o eroare tranzitorie foarte
-    // cunoscuta, insemnand doar ca procesarea nu s-a terminat inca (cateva
-    // secunde). O singura reincercare rapida rezolva majoritatea cazurilor,
-    // fara sa astepte un ciclu intreg de cron (poate dura minute).
-    const publishOnce = async () => {
-      const res = await fetch(`${GRAPH_BASE}/${igUserId}/media_publish`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ creation_id: containerData.id, access_token: accessToken }),
-      });
-      const data = await res.json();
-      return { ok: res.ok, data };
+    const video = checkMedia("FACEBOOK", input);
+    const client = metaClient(accessToken);
+    const uploadPhoto = async (url: string) => {
+      const photo = await client.post(`${pageId}/photos`, { url, published: false }, "prepare");
+      return requireId(photo.id);
     };
 
-    let { ok, data: publishData } = await publishOnce();
-    if (!ok && /media id is not available/i.test(publishData?.error?.message ?? "")) {
-      await new Promise((r) => setTimeout(r, 5000));
-      ({ ok, data: publishData } = await publishOnce());
+    if (publishFormat === "STORY" && scheduledPublishTime) {
+      throw new MetaError("Story-urile se trimit la ora programată în NextLevel.");
     }
-    if (!ok) {
-      throw new Error(publishData?.error?.message || "Eroare la publicare");
+    if (video && publishFormat !== "POST") return await publishFacebookVideo(client, input);
+    if (publishFormat === "STORY") {
+      const photo_id = await uploadPhoto(mediaUrls[0]);
+      const story = await client.post(`${pageId}/photo_stories`, { photo_id }, "publish");
+      if (story.success !== true) throw new MetaError(UNCONFIRMED);
+      return published(story.post_id);
     }
 
-    return { success: true, externalPostId: publishData.id };
-  } catch (err) {
-    return { success: false, error: err instanceof Error ? err.message : "Eroare necunoscuta" };
+    const schedule = scheduledPublishTime ? { published: false, scheduled_publish_time: scheduledPublishTime } : {};
+    if (video) {
+      const post = await client.post(`${pageId}/videos`, { file_url: mediaUrls[0], description: content, ...schedule }, "publish");
+      return published(post.id);
+    }
+    if (mediaUrls.length === 1 && !scheduledPublishTime) {
+      const photo = await client.post(`${pageId}/photos`, { url: mediaUrls[0], caption: content }, "publish");
+      return published(photo.post_id ?? photo.id);
+    }
+
+    const attached_media = [];
+    for (const url of mediaUrls) attached_media.push({ media_fbid: await uploadPhoto(url) });
+    const post = await client.post(`${pageId}/feed`, {
+      message: content,
+      ...(attached_media.length > 0 && { attached_media }),
+      ...schedule,
+      ...(scheduledPublishTime && attached_media.length > 0 && { unpublished_content_type: "SCHEDULED" }),
+    }, "publish");
+    return published(post.id);
+  } catch (error) {
+    return failure(error);
   }
 }
 
-/** Interogheaza periodic statusul containerului de media Instagram, pana
- * cand Meta termina procesarea video-ului (sau pana la limita de asteptare). */
-async function waitForContainerReady(
-  containerId: string,
-  accessToken: string,
-  maxWaitMs = 45_000,
-  intervalMs = 3_000
-): Promise<boolean> {
-  const deadline = Date.now() + maxWaitMs;
-  while (Date.now() < deadline) {
-    const res = await fetch(
-      `${GRAPH_BASE}/${containerId}?fields=status_code&access_token=${accessToken}`
-    );
-    const data = await res.json();
-    if (data.status_code === "FINISHED") return true;
-    if (data.status_code === "ERROR") return false;
-    await new Promise((r) => setTimeout(r, intervalMs));
+// https://developers.facebook.com/documentation/instagram-platform/content-publishing
+export async function publishToInstagram(input: PublishInput & { igUserId: string }): Promise<PublishResult> {
+  const { igUserId, accessToken, content, mediaUrls, publishFormat = "POST" } = input;
+  try {
+    const video = checkMedia("INSTAGRAM", input);
+    const client = metaClient(accessToken);
+    const container = async (body: Record<string, unknown>) => {
+      const data = await client.post(`${igUserId}/media`, body, "prepare");
+      return requireId(data.id);
+    };
+    let creation_id: string;
+    if (mediaUrls.length > 1) {
+      const children = [];
+      for (const image_url of mediaUrls) children.push(await container({ image_url, is_carousel_item: true }));
+      await client.waitForInstagram(children);
+      creation_id = await container({ media_type: "CAROUSEL", children: children.join(","), caption: content });
+    } else {
+      const media = video ? { video_url: mediaUrls[0] } : { image_url: mediaUrls[0] };
+      // Meta accepts only the media for Stories. Editorial notes stay in NextLevel.
+      creation_id = await container(publishFormat === "STORY"
+        ? { ...media, media_type: "STORIES" }
+        : { ...media, caption: content, ...(video && { media_type: "REELS", share_to_feed: true }) });
+    }
+    await client.waitForInstagram([creation_id]);
+    const post = await client.post(`${igUserId}/media_publish`, { creation_id }, "publish");
+    return published(post.id);
+  } catch (error) {
+    return failure(error);
   }
-  return false;
 }
 
 /**

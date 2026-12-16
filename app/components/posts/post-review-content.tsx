@@ -42,13 +42,14 @@ function MediaPreview({ urls, label }: { urls: string[]; label: string }) {
 }
 
 export function PostReviewContent({
-  label, text, mediaUrls, onEdit, saving,
+  label, text, mediaUrls, onEdit, saving, story = false,
 }: {
   label: string;
   text: string;
   mediaUrls: string[];
   onEdit?: (value: string) => void;
   saving: boolean;
+  story?: boolean;
 }) {
   const [copied, setCopied] = useState<"ok" | "error" | null>(null);
 
@@ -65,27 +66,34 @@ export function PostReviewContent({
   return (
     <div className={mediaUrls.length ? "grid items-start gap-4 md:grid-cols-[minmax(0,40%)_minmax(0,1fr)] md:gap-6" : ""}>
       {mediaUrls.length > 0 && <MediaPreview key={mediaUrls.join("|")} urls={mediaUrls} label={label} />}
-      {onEdit ? (
-        <textarea
-          aria-label={`Text pentru ${label}`}
-          value={text}
-          onChange={(event) => onEdit(event.target.value)}
-          rows={12}
-          disabled={saving}
-          className="input resize-y leading-relaxed"
-        />
-      ) : (
-        <div className="min-w-0">
-          <p className="whitespace-pre-wrap text-sm leading-6 text-mist-100 [overflow-wrap:anywhere]">{text}</p>
-          {text && (
-            <button type="button" onClick={copyText} className="mt-2 py-2 text-xs font-semibold text-signal-bright hover:underline">
-              <span aria-live="polite">
-                {copied === "ok" ? "Text copiat" : copied === "error" ? "Selectează textul și copiază-l manual" : "Copiază textul"}
-              </span>
-            </button>
-          )}
-        </div>
-      )}
+      <div className="min-w-0">
+        {story && (
+          <p className="mb-2 text-xs font-semibold text-mist-500">
+            Note interne pentru Story · Acest text nu se publică.
+          </p>
+        )}
+        {onEdit ? (
+          <textarea
+            aria-label={`${story ? "Note pentru Story" : "Text"} · ${label}`}
+            value={text}
+            onChange={(event) => onEdit(event.target.value)}
+            rows={story ? 6 : 12}
+            disabled={saving}
+            className="input resize-y leading-relaxed"
+          />
+        ) : (
+          <>
+            <p className="whitespace-pre-wrap text-sm leading-6 text-mist-100 [overflow-wrap:anywhere]">{text}</p>
+            {text && (
+              <button type="button" onClick={copyText} className="mt-2 py-2 text-xs font-semibold text-signal-bright hover:underline">
+                <span aria-live="polite">
+                  {copied === "ok" ? "Text copiat" : copied === "error" ? "Selectează textul și copiază-l manual" : "Copiază textul"}
+                </span>
+              </button>
+            )}
+          </>
+        )}
+      </div>
     </div>
   );
 }

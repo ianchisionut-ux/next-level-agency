@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/session";
 import { publishVariantNow } from "@/lib/publish-orchestrator";
+import { requiresReview } from "@/lib/editorial-format";
+
+export const maxDuration = 120;
 
 export async function POST(
   req: NextRequest,
@@ -14,7 +17,7 @@ export async function POST(
 
     const variant = await prisma.postVariant.findUnique({
       where: { id: variantId },
-      include: { post: true },
+      include: { post: { include: { variants: { select: { platform: true, mediaUrls: true, publishFormat: true } } } } },
     });
     if (!variant || variant.postId !== id) {
       return NextResponse.json({ error: "Varianta nu a fost găsită" }, { status: 404 });
@@ -24,7 +27,8 @@ export async function POST(
       where: { userId_workspaceId: { userId: user.userId, workspaceId: variant.post.workspaceId } },
     });
     if (!member || member.role === "VIEWER") return NextResponse.json({ error: "Nu ai acces la publicare." }, { status: 403 });
-    if (variant.post.status === "DRAFT" || variant.post.manualDraft !== null) {
+    if (variant.post.status === "DRAFT" || variant.post.manualDraft !== null ||
+        variant.post.editorialApproval || requiresReview(variant.post.campaignId, variant.post.variants)) {
       return NextResponse.json({ error: "Ciorna necesită aprobare înainte de publicare." }, { status: 409 });
     }
 

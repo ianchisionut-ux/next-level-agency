@@ -6,6 +6,8 @@ import { PLATFORM_META, PLATFORM_ORDER, PlatformKey } from "@/lib/platform-meta"
 import { PlatformIcon } from "@/app/components/ui/platform-icon";
 import { PlatformPreview } from "@/app/components/composer/platform-preview";
 import { EmojiPicker } from "@/app/components/composer/emoji-picker";
+import { requiresReview, reviewFormatError } from "@/lib/editorial-format";
+import { fromBucharestInput, toBucharestInput } from "@/lib/editorial-time";
 
 export interface ComposerAccount {
   id: string;
@@ -20,7 +22,24 @@ interface VariantState {
 }
 
 function isVideoUrl(url: string): boolean {
-  return /\.(mp4|mov)$/i.test(url);
+  return /\.(mp4|mov)(?:[?#]|$)/i.test(url);
+}
+
+function isMeta(platform: PlatformKey) {
+  return platform === "FACEBOOK" || platform === "INSTAGRAM";
+}
+
+type BestTime = { day: number; hour: number; label: string };
+
+function nextSuggestedTime(hint: BestTime) {
+  // Do weekday arithmetic on Bucharest wall-clock fields, irrespective of the device zone.
+  const today = toBucharestInput(new Date());
+  const date = new Date(today + "Z");
+  date.setUTCDate(date.getUTCDate() + (hint.day - date.getUTCDay() + 7) % 7);
+  date.setUTCHours(hint.hour, 0, 0, 0);
+  const value = () => date.toISOString().slice(0, 16);
+  if (value() <= today || !fromBucharestInput(value())) date.setUTCDate(date.getUTCDate() + 7);
+  return value();
 }
 
 type PublishFormat = "POST" | "STORY" | "REEL";
@@ -61,7 +80,7 @@ function FormatSelector({
 }) {
   const options: { key: PublishFormat; label: string; disabled?: boolean }[] = [
     { key: "POST", label: "Postare" },
-    { key: "STORY", label: "Poveste" },
+    { key: "STORY", label: "Story" },
     { key: "REEL", label: "Reel", disabled: !hasVideo },
   ];
 
@@ -71,6 +90,7 @@ function FormatSelector({
         <button
           key={opt.key}
           type="button"
+          aria-pressed={opt.key === value}
           disabled={opt.disabled}
           onClick={() => onChange(opt.key)}
           title={opt.disabled ? "Necesită un video atașat" : undefined}
@@ -100,7 +120,7 @@ export function Composer({
   workspaceId: string;
   suggestedHashtags?: string[];
   suggestedKeywords?: string[];
-  bestTimeHint?: string | null;
+  bestTimeHint?: BestTime | null;
   campaignId?: string | null;
   campaignName?: string | null;
 }) {
@@ -110,13 +130,14 @@ export function Composer({
     [accounts]
   );
 
-  const [selected, setSelected] = useState<Set<PlatformKey>>(new Set(availablePlatforms));
+  const initialPlatforms = campaignId ? availablePlatforms.filter(isMeta) : availablePlatforms;
+  const [selected, setSelected] = useState<Set<PlatformKey>>(() => new Set(initialPlatforms));
   const [useSameContent, setUseSameContent] = useState(true);
   const [sharedContent, setSharedContent] = useState("");
   const CONTENT_TAG_OPTIONS = ["Educațional", "Promoțional", "Behind the scenes", "Testimonial", "Anunț", "Distractiv"];
   const [contentTags, setContentTags] = useState<string[]>([]);
   const [sharedMedia, setSharedMedia] = useState<string[]>([]);
-  const [activeTab, setActiveTab] = useState<PlatformKey | null>(availablePlatforms[0] ?? null);
+  const [activeTab, setActiveTab] = useState<PlatformKey | null>(initialPlatforms[0] ?? null);
   const [perPlatform, setPerPlatform] = useState<Record<string, VariantState>>({});
   const [scheduledAt, setScheduledAt] = useState("");
   const [publishFormat, setPublishFormat] = useState<PublishFormat>("POST");
@@ -137,7 +158,7 @@ export function Composer({
   });
   const [tiktokConsent, setTikTokConsent] = useState(false);
 
-  const tiktokAccount = accounts.find((a) => a.platform === "TIKTOK");
+  const tiktokAccount = selected.has("TIKTOK") ? accounts.find((a) => a.platform === "TIKTOK") : undefined;
   useEffect(() => {
     if (!tiktokAccount) return;
     setTikTokLoading(true);
@@ -157,6 +178,22 @@ export function Composer({
   }, [tiktokAccount?.id]);
 
   const activePlatforms = availablePlatforms.filter((p) => selected.has(p));
+  const hasMeta = activePlatforms.some(isMeta);
+  const story = hasMeta && publishFormat === "STORY";
+  const entries = activePlatforms.map(platform => {
+    const { content, mediaUrls } = useSameContent
+      ? { content: sharedContent, mediaUrls: sharedMedia }
+      : getVariant(platform);
+    return {
+      platform, content, mediaUrls,
+      publishFormat: !isMeta(platform) || (publishFormat === "REEL" && !mediaUrls.some(isVideoUrl))
+        ? "POST" as const : publishFormat,
+    };
+  });
+  const gallery = entries.some(v => isMeta(v.platform) && v.mediaUrls.length > 1);
+  const review = requiresReview(campaignId, entries);
+  const mixedDestinations = (story || gallery) && activePlatforms.some(p => !isMeta(p));
+  const hasIgnoredOverrides = review && activePlatforms.some(p => getVariant(p).scheduledAt);
 
   function togglePlatform(p: PlatformKey) {
     setSelected((prev) => {
@@ -176,7 +213,10 @@ export function Composer({
   }
 
   function updateVariant(p: PlatformKey, patch: Partial<VariantState>) {
-    setPerPlatform((prev) => ({ ...prev, [p]: { ...getVariant(p), ...patch } }));
+    setPerPlatform(prev => ({
+      ...prev,
+      [p]: { ...(prev[p] ?? { content: "", mediaUrls: [], scheduledAt: "" }), ...patch },
+    }));
   }
 
   // Adaugă textul (hashtag sau cuvânt cheie) la finalul conținutului activ -
@@ -191,7 +231,20 @@ export function Composer({
     }
   }
 
-  async function handleUpload(file: File, target: "shared" | PlatformKey) {
+  async function handleUpload(files: File[], target: "shared" | PlatformKey) {
+    if (uploading || !files.length) return;
+    const current = target === "shared" ? sharedMedia : getVariant(target).mediaUrls;
+    const meta = target === "shared" ? hasMeta : isMeta(target);
+    if (meta && current.length + files.length > (story ? 1 : 10)) {
+      setError(story ? "Un Story conține un singur fișier." : "Poți încărca cel mult 10 fotografii.");
+      return;
+    }
+    if (meta && current.length + files.length > 1 &&
+        (files.some(file => file.type !== "image/jpeg" || !/\.jpe?g$/i.test(file.name)) ||
+         current.some(url => !/\.jpe?g(?:[?#]|$)/i.test(url)))) {
+      setError("Pentru un carusel sau o galerie alege între 2 și 10 fotografii JPEG.");
+      return;
+    }
     setUploading(true);
     setError(null);
     try {
@@ -199,16 +252,15 @@ export function Composer({
       // prin serverul nostru, deci nu exista limita de marime (~4.5MB) care
       // dadea eroarea "Request Entity Too Large" la fisiere video mai mari.
       const { upload } = await import("@vercel/blob/client");
-      const blob = await upload(file.name, file, {
-        access: "public",
-        handleUploadUrl: "/api/media/upload",
-      });
-
-      if (target === "shared") {
-        setSharedMedia((prev) => [...prev, blob.url]);
-      } else {
-        const v = getVariant(target);
-        updateVariant(target, { mediaUrls: [...v.mediaUrls, blob.url] });
+      let next = current;
+      for (const file of files) {
+        const blob = await upload(file.name, file, {
+          access: "public",
+          handleUploadUrl: "/api/media/upload",
+        });
+        next = [...next, blob.url];
+        if (target === "shared") setSharedMedia(next);
+        else updateVariant(target, { mediaUrls: next });
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Eroare la upload");
@@ -218,9 +270,26 @@ export function Composer({
   }
 
   async function handleSubmit(publishNow: boolean) {
+    if (submitting || uploading || (publishNow && review)) return;
     setError(null);
     if (activePlatforms.length === 0) {
       setError("Alege cel puțin o platformă.");
+      return;
+    }
+    if (mixedDestinations) {
+      setError("Pentru carusele și Story-uri alege doar conturile Facebook și Instagram.");
+      return;
+    }
+    for (const entry of review ? entries : []) {
+      const problem = reviewFormatError(entry);
+      if (problem) {
+        setError(`${PLATFORM_META[entry.platform].label} · ${problem}`);
+        return;
+      }
+    }
+    const proposal = review && scheduledAt ? fromBucharestInput(scheduledAt) : undefined;
+    if (proposal === null) {
+      setError("Alege o oră validă în România, în afara intervalului de schimbare a orei.");
       return;
     }
     if (selected.has("TIKTOK") && !tiktokSettings.privacyLevel) {
@@ -260,14 +329,12 @@ export function Composer({
       }
     }
 
-    const variants = activePlatforms.map((p) => {
+    const variants = entries.map(({ platform: p, content, mediaUrls, publishFormat: format }) => {
       const account = accounts.find((a) => a.platform === p)!;
-      const content = useSameContent ? sharedContent : getVariant(p).content;
-      const mediaUrls = useSameContent ? sharedMedia : getVariant(p).mediaUrls;
-      const override = getVariant(p).scheduledAt;
+      const override = review ? "" : getVariant(p).scheduledAt;
       // Extragem automat hashtag-urile scrise in text (#exemplu), ca sa fie
       // urmarite corect pe pagina de Analytics - nu trebuie introduse separat.
-      const hashtags = Array.from(content.matchAll(/#(\w+)/g)).map((m) => m[1]);
+      const hashtags = story ? [] : Array.from(content.matchAll(/#(\w+)/g)).map((m) => m[1]);
       return {
         accountId: account.id,
         platform: p,
@@ -275,10 +342,7 @@ export function Composer({
         mediaUrls,
         hashtags,
         contentTags,
-        // Siguranta: "Reel" necesita video - daca userul a selectat Reel si
-        // apoi a sters video-ul (sau il aplica unei platforme fara video),
-        // coboram la "Postare" normala in loc sa trimitem o combinatie invalida.
-        publishFormat: publishFormat === "REEL" && !mediaUrls.some(isVideoUrl) ? "POST" : publishFormat,
+        publishFormat: format,
         platformSettings: p === "TIKTOK" ? {
           ...tiktokSettings,
           brandOrganicToggle: tiktokSettings.commercialDisclosure && tiktokSettings.brandOrganicToggle,
@@ -291,8 +355,8 @@ export function Composer({
       };
     });
 
-    const missingContent = variants.find((v) => !v.content.trim());
-    if (missingContent) {
+    const missingContent = variants.find(v => !v.content.trim());
+    if (!review && missingContent) {
       setError(`Adaugă text pentru ${PLATFORM_META[missingContent.platform].label}.`);
       return;
     }
@@ -306,17 +370,17 @@ export function Composer({
           workspaceId,
           useSameContent,
           campaignId: campaignId ?? undefined,
-          scheduledAt: publishNow
-            ? new Date().toISOString()
-            : scheduledAt
-              ? new Date(scheduledAt).toISOString()
-              : undefined,
+          // Public campaign summaries may reuse the title. Keep Story notes internal.
+          title: story ? "Story" : gallery && !variants[0].content.trim() ? "Carusel" : undefined,
+          ...(review
+            ? { proposedAt: proposal }
+            : { scheduledAt: publishNow ? new Date().toISOString() : scheduledAt ? new Date(scheduledAt).toISOString() : undefined }),
           variants,
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Eroare la salvare");
-      router.push("/dashboard");
+      router.push(data.post?.status === "DRAFT" ? `/dashboard/posts/${data.post.id}` : "/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Eroare la salvare");
     } finally {
@@ -336,8 +400,8 @@ export function Composer({
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6 items-start">
-      <div className="space-y-5">
+    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
+      <div className="min-w-0 space-y-5">
         {campaignName && (
           <div className="rounded-xl border border-signal/30 bg-signal-soft px-4 py-2.5 text-sm text-signal-bright">
             Această postare va fi asociată campaniei <strong>{campaignName}</strong>
@@ -355,6 +419,7 @@ export function Composer({
               return (
                 <button
                   key={p}
+                  aria-pressed={active}
                   onClick={() => togglePlatform(p)}
                   className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm transition-colors ${
                     active
@@ -369,6 +434,42 @@ export function Composer({
               );
             })}
           </div>
+          {hasMeta && (
+            <div className="mt-4 border-t border-ink-700 pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm font-medium">Format pentru Facebook și Instagram</span>
+                <FormatSelector
+                  value={publishFormat}
+                  onChange={value => { setError(null); setPublishFormat(value); }}
+                  hasVideo={entries.some(v => isMeta(v.platform) && v.mediaUrls.some(isVideoUrl))}
+                />
+              </div>
+              <p className="mt-2 text-xs leading-relaxed text-mist-400">
+                {story
+                  ? "Adaugă o singură imagine JPEG sau un clip MP4/MOV. Se publică doar fișierul. Textul rămâne o notă internă. Sondajele, întrebările și linkurile interactive se adaugă manual în aplicația rețelei."
+                  : publishFormat === "POST"
+                    ? "Selectează 2–10 fotografii JPEG pentru un carusel pe Instagram sau o postare cu mai multe fotografii pe Facebook."
+                    : "Adaugă câte un clip video pentru fiecare cont."}
+              </p>
+            </div>
+          )}
+          {mixedDestinations && (
+            <div className="mt-3 rounded-lg bg-signal-soft p-3 text-sm text-mist-100">
+              Pentru acest format, păstrează doar conturile Facebook și Instagram selectate.
+              <button
+                type="button"
+                onClick={() => {
+                  const meta = activePlatforms.filter(isMeta);
+                  setSelected(new Set(meta));
+                  setActiveTab(meta[0]);
+                  setError(null);
+                }}
+                className="mt-2 block font-semibold text-signal-bright hover:underline"
+              >
+                Elimină celelalte platforme
+              </button>
+            </div>
+          )}
         </div>
 
         {selected.has("TIKTOK") && (
@@ -480,36 +581,26 @@ export function Composer({
             <textarea
               value={sharedContent}
               onChange={(e) => setSharedContent(e.target.value)}
-              placeholder="Ce vrei să comunici?"
+              placeholder={story ? "Notă internă pentru Story (opțional)" : "Ce vrei să comunici?"}
               rows={6}
               className="w-full bg-ink-900 border border-ink-600 rounded-xl p-3 text-sm text-mist-100 placeholder:text-mist-700 focus:border-signal outline-none resize-none"
             />
-            <CharCounts content={sharedContent} platforms={activePlatforms} />
-            <div className="flex items-center gap-2">
+            {!story && <CharCounts content={sharedContent} platforms={activePlatforms} />}
+            <div className="flex flex-wrap items-center gap-2">
               <EmojiPicker onSelect={(emoji) => insertIntoActiveContent(emoji)} />
               <MediaUploader
                 mediaUrls={sharedMedia}
                 onUpload={(f) => handleUpload(f, "shared")}
-                onRemove={(url) => setSharedMedia((prev) => prev.filter((u) => u !== url))}
+                onChange={setSharedMedia}
+                meta={hasMeta}
+                story={story}
                 uploading={uploading}
               />
-              {sharedMedia.length > 0 && (
-                <FormatSelector
-                  value={publishFormat}
-                  onChange={setPublishFormat}
-                  hasVideo={sharedMedia.some(isVideoUrl)}
-                />
-              )}
             </div>
-            {publishFormat === "STORY" && sharedMedia.length > 0 && (
-              <p className="text-xs text-mist-500">
-                Textul de mai sus nu apare pe Poveste — Meta nu afișează caption pe Stories.
-              </p>
-            )}
           </div>
         ) : (
           <div className="glass-card rounded-2xl overflow-hidden">
-            <div className="flex border-b border-ink-700">
+            <div className="flex flex-wrap border-b border-ink-700">
               {activePlatforms.map((p) => (
                 <button
                   key={p}
@@ -530,32 +621,23 @@ export function Composer({
                 <textarea
                   value={getVariant(activeTab).content}
                   onChange={(e) => updateVariant(activeTab, { content: e.target.value })}
-                  placeholder={`Text pentru ${PLATFORM_META[activeTab].label}…`}
+                  placeholder={story ? "Notă internă pentru Story (opțional)" : `Text pentru ${PLATFORM_META[activeTab].label}…`}
                   rows={6}
                   className="w-full bg-ink-900 border border-ink-600 rounded-xl p-3 text-sm text-mist-100 placeholder:text-mist-700 focus:border-signal outline-none resize-none"
                 />
-                <CharCounts content={getVariant(activeTab).content} platforms={[activeTab]} />
-                <div className="flex items-center gap-2">
+                {!story && <CharCounts content={getVariant(activeTab).content} platforms={[activeTab]} />}
+                <div className="flex flex-wrap items-center gap-2">
                   <EmojiPicker onSelect={(emoji) => insertIntoActiveContent(emoji)} />
                   <MediaUploader
                     mediaUrls={getVariant(activeTab).mediaUrls}
                     onUpload={(f) => handleUpload(f, activeTab)}
-                    onRemove={(url) =>
-                      updateVariant(activeTab, {
-                        mediaUrls: getVariant(activeTab).mediaUrls.filter((u) => u !== url),
-                      })
-                    }
+                    onChange={mediaUrls => updateVariant(activeTab, { mediaUrls })}
+                    meta={isMeta(activeTab)}
+                    story={story}
                     uploading={uploading}
                   />
-                  {getVariant(activeTab).mediaUrls.length > 0 && (
-                    <FormatSelector
-                      value={publishFormat}
-                      onChange={setPublishFormat}
-                      hasVideo={getVariant(activeTab).mediaUrls.some(isVideoUrl)}
-                    />
-                  )}
                 </div>
-                <label className="block text-xs text-mist-500 pt-1">
+                {!review && <label className="block text-xs text-mist-500 pt-1">
                   Oră personalizată pentru {PLATFORM_META[activeTab].label} (opțional)
                   <input
                     type="datetime-local"
@@ -563,7 +645,7 @@ export function Composer({
                     onChange={(e) => updateVariant(activeTab, { scheduledAt: e.target.value })}
                     className="mt-1 w-full bg-ink-900 border border-ink-600 rounded-lg px-3 py-2 text-sm text-mist-100 focus:border-signal outline-none"
                   />
-                </label>
+                </label>}
               </div>
             )}
           </div>
@@ -601,7 +683,7 @@ export function Composer({
         </div>
 
         {/* Sugestii: hashtag-uri (din performanța ta reală) + cuvinte cheie (din Search Console) */}
-        {(suggestedHashtags.length > 0 || suggestedKeywords.length > 0) && (
+        {!story && (suggestedHashtags.length > 0 || suggestedKeywords.length > 0) && (
           <div className="glass-card rounded-2xl p-5 space-y-4">
             {suggestedHashtags.length > 0 && (
               <div>
@@ -649,37 +731,40 @@ export function Composer({
 
         {/* Programare */}
         <div className="glass-card rounded-2xl p-5">
-          <p className="text-sm font-medium mb-3">Când se publică</p>
+          <label htmlFor="compose-schedule" className="block text-sm font-medium mb-3">
+            {review ? "Data și ora propuse · România (opțional)" : "Când se publică · ora dispozitivului"}
+          </label>
           {bestTimeHint && (
             <button
               type="button"
               onClick={() => {
-                const now = new Date();
-                const target = new Date(now);
-                // gasim urmatoarea aparitie a zilei/orei recomandate
-                target.setHours(Number(bestTimeHint.split(", ")[1].split(":")[0]), 0, 0, 0);
-                if (target <= now) target.setDate(target.getDate() + 1);
-                const iso = target.toISOString().slice(0, 16);
-                setScheduledAt(iso);
+                const proposed = nextSuggestedTime(bestTimeHint);
+                if (review) return setScheduledAt(proposed);
+                const localDate = new Date(fromBucharestInput(proposed)!);
+                setScheduledAt(new Date(localDate.getTime() - localDate.getTimezoneOffset() * 60000).toISOString().slice(0, 16));
               }}
               className="mb-3 flex items-center gap-2 rounded-lg border border-signal/30 bg-signal-soft px-3 py-2 text-xs text-signal-bright hover:border-signal transition-colors"
             >
-              💡 Cel mai bun moment, pe baza datelor tale: <strong>{bestTimeHint}</strong> — click pentru a folosi
+              Folosește ora recomandată <strong>{bestTimeHint.label} (România)</strong>
             </button>
           )}
           <input
+            id="compose-schedule"
             type="datetime-local"
             value={scheduledAt}
             onChange={(e) => setScheduledAt(e.target.value)}
             className="w-full bg-ink-900 border border-ink-600 rounded-lg px-3 py-2 text-sm text-mist-100 focus:border-signal outline-none"
           />
           <p className="text-xs text-mist-500 mt-2">
-            Lasă gol și apasă „Publică acum" pentru postare imediată.
+            {review
+              ? "Data se aplică tuturor conturilor. Ciorna apare în calendar dacă alegi o dată. Publicarea automată pornește numai după aprobarea din pagina de verificare."
+              : "Lasă câmpul gol și apasă „Publică acum” pentru postare imediată."}
           </p>
+          {hasIgnoredOverrides && <p className="mt-1 text-xs text-mist-400">Orele individuale setate anterior vor fi ignorate.</p>}
         </div>
 
         {error && (
-          <div className="rounded-xl border border-state-error/30 bg-state-error/10 px-4 py-3 text-sm text-state-error">
+          <div role="alert" className="rounded-xl border border-state-error/30 bg-state-error/10 px-4 py-3 text-sm text-state-error">
             {error}
           </div>
         )}
@@ -687,20 +772,20 @@ export function Composer({
         <div className="flex gap-3">
           <button
             onClick={() => handleSubmit(false)}
-            disabled={submitting}
+            disabled={submitting || uploading || mixedDestinations}
             className="flex-1 rounded-xl border border-ink-600 hover:border-ink-500 active:scale-[0.98] text-mist-100 text-sm font-medium py-3 transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
             {submitting && <ButtonSpinner />}
-            {scheduledAt ? "Programează" : "Salvează ca ciornă"}
+            {review ? "Salvează ciorna și verifică" : scheduledAt ? "Programează" : "Salvează ca ciornă"}
           </button>
-          <button
+          {!review && <button
             onClick={() => handleSubmit(true)}
-            disabled={submitting}
+            disabled={submitting || uploading}
             className="flex-1 rounded-xl bg-signal hover:bg-signal-bright active:scale-[0.98] shadow-floating text-white text-sm font-medium py-3 transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
             {submitting && <ButtonSpinner />}
             Publică acum
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -721,6 +806,7 @@ export function Composer({
                 content={content}
                 mediaUrls={mediaUrls}
                 accountName={account.accountName}
+                story={story && isMeta(p)}
               />
             </div>
           );
@@ -750,45 +836,72 @@ function CharCounts({ content, platforms }: { content: string; platforms: Platfo
 function MediaUploader({
   mediaUrls,
   onUpload,
-  onRemove,
+  onChange,
+  meta,
+  story,
   uploading,
 }: {
   mediaUrls: string[];
-  onUpload: (file: File) => void;
-  onRemove: (url: string) => void;
+  onUpload: (files: File[]) => void;
+  onChange: (urls: string[]) => void;
+  meta: boolean;
+  story: boolean;
   uploading: boolean;
 }) {
+  const canAdd = !meta || mediaUrls.length < (story ? 1 : 10);
+  const ordered = meta && mediaUrls.length > 1;
+  const move = (index: number, step: number) => {
+    const next = mediaUrls.slice();
+    [next[index], next[index + step]] = [next[index + step], next[index]];
+    onChange(next);
+  };
   return (
-    <div>
+    <div className="min-w-0">
+      {ordered && <p className="mb-2 text-xs text-mist-400">Ordinea fotografiilor · {mediaUrls.length}/10</p>}
       <div className="flex flex-wrap gap-2">
-        {mediaUrls.map((url) => (
-          <div key={url} className="relative h-16 w-16 rounded-lg overflow-hidden group">
-            {url.match(/\.(mp4|mov)$/i) ? (
-              <video src={url} className="h-full w-full object-cover" />
-            ) : (
-              <img src={url} alt="" className="h-full w-full object-cover" />
+        {mediaUrls.map((url, i) => (
+          <div key={url} className="w-20 overflow-hidden rounded-lg border border-ink-600">
+            <div className="relative h-20">
+              {isVideoUrl(url) ? (
+                <video src={url} className="h-full w-full object-cover" preload="metadata" />
+              ) : (
+                <img src={url} alt={`Fotografia ${i+1}`} className="h-full w-full object-cover" />
+              )}
+              {ordered && <span className="absolute top-0 left-0 rounded-br-md bg-black/75 px-1.5 py-1 text-xs text-white">{i+1}</span>}
+              <button
+                type="button" disabled={uploading}
+                aria-label={`Elimină fișierul ${i+1}`}
+                onClick={() => onChange(mediaUrls.filter((_, n) => n !== i))}
+                className="absolute top-0 right-0 size-8 rounded-bl-lg bg-black/75 text-white hover:bg-black"
+              >
+                ×
+              </button>
+            </div>
+            {ordered && (
+              <div className="flex">
+                <button type="button" className="h-9 flex-1 hover:bg-signal-soft disabled:opacity-30" disabled={uploading || i === 0}
+                  aria-label={`Mută fotografia ${i+1} la stânga`} onClick={() => move(i,-1)}>←</button>
+                <button type="button" className="h-9 flex-1 hover:bg-signal-soft disabled:opacity-30" disabled={uploading || i === mediaUrls.length - 1}
+                  aria-label={`Mută fotografia ${i+1} la dreapta`} onClick={() => move(i,1)}>→</button>
+              </div>
             )}
-            <button
-              onClick={() => onRemove(url)}
-              className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white text-xs transition-opacity"
-            >
-              Șterge
-            </button>
           </div>
         ))}
-        <label className="h-16 w-16 rounded-lg border border-dashed border-ink-600 hover:border-signal flex items-center justify-center text-mist-500 text-xs cursor-pointer transition-colors">
-          {uploading ? "…" : "+ Media"}
+        {canAdd && <label className="h-20 w-20 rounded-lg border border-dashed border-ink-600 hover:border-signal focus-within:ring-2 focus-within:ring-signal flex items-center justify-center text-mist-400 text-xs cursor-pointer transition-colors">
+          {uploading ? "Se încarcă…" : "+ Media"}
           <input
             type="file"
-            accept="image/*,video/mp4,video/quicktime"
-            className="hidden"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) onUpload(file);
-              e.target.value = "";
+            accept={meta && story ? "image/jpeg,video/mp4,video/quicktime" : meta && mediaUrls.length ? "image/jpeg" : "image/jpeg,image/png,image/webp,video/mp4,video/quicktime"}
+            multiple={meta && !story}
+            disabled={uploading}
+            className="sr-only"
+            onChange={(event) => {
+              const files = Array.from(event.target.files ?? []);
+              onUpload(files);
+              event.target.value = "";
             }}
-        />
-      </label>
+          />
+        </label>}
       </div>
     </div>
   );

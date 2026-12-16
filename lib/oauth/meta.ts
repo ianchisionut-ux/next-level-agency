@@ -1,4 +1,4 @@
-const GRAPH_VERSION = "v21.0";
+const GRAPH_VERSION = "v25.0";
 
 export const META_OAUTH_SCOPES = [
   "pages_manage_posts",

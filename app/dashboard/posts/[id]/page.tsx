@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/session";
+import { canApprovePost } from "@/lib/editorial-approval";
 import { PostDetail } from "@/app/components/posts/post-detail";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +16,8 @@ export default async function PostDetailPage({ params }: { params: Promise<{ id:
     select: {
       id: true,
       workspaceId: true,
+      campaignId: true,
+      editorialApproval: true,
       title: true,
       status: true,
       scheduledAt: true,
@@ -44,5 +47,12 @@ export default async function PostDetailPage({ params }: { params: Promise<{ id:
   });
   if (!member) notFound();
 
-  return <PostDetail key={post.id} post={post} canEdit={member.role !== "VIEWER"} />;
+  return (
+    <PostDetail
+      key={post.id}
+      post={{ ...post, editorialApproval: Boolean(post.editorialApproval) }}
+      canEdit={member.role !== "VIEWER"}
+      canApprove={await canApprovePost(user.userId, member.role, post.workspaceId)}
+    />
+  );
 }

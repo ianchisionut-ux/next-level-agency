@@ -15,6 +15,7 @@ export interface CalendarPost {
   scheduledAt: string;
   updatedAt: string;
   previewUrl?: string;
+  approvalLocked?: boolean;
   platforms: PlatformKey[];
 }
 
@@ -279,7 +280,7 @@ interface GridProps {
 }
 
 function canMove(post: CalendarPost) {
-  return post.status === "DRAFT" || post.status === "SCHEDULED";
+  return post.status === "DRAFT" || (post.status === "SCHEDULED" && !post.approvalLocked);
 }
 
 function DayCard({ post, draggingId, setDraggingId }: { post: CalendarPost; draggingId: string | null; setDraggingId: (id: string | null) => void }) {
@@ -300,6 +301,7 @@ function DayCard({ post, draggingId, setDraggingId }: { post: CalendarPost; drag
       <span className="mb-1 flex flex-wrap items-center gap-1 text-[11px]">
         <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_DOT[post.status] ?? "bg-mist-500"}`} />
         {draft && <span className="font-semibold">Ciornă</span>}
+        {post.approvalLocked && <span className="font-semibold">Aprobată</span>}
         <time dateTime={post.scheduledAt} className="font-mono">{formatTime(new Date(post.scheduledAt))}</time>
         {post.platforms.map((platform, i) => <PlatformIcon key={i} platform={platform} size={11} />)}
       </span>

@@ -6,6 +6,8 @@ import { PlatformIcon } from "@/app/components/ui/platform-icon";
 import { StatusBadge } from "@/app/components/ui/status-badge";
 import { PLATFORM_META, PlatformKey } from "@/lib/platform-meta";
 import { parseManualDraft } from "@/lib/manual-draft";
+import { requiresReview, reviewFormatError } from "@/lib/editorial-format";
+import { fromBucharestInput, toBucharestInput } from "@/lib/editorial-time";
 import { PostReviewContent } from "./post-review-content";
 
 type Timestamp = Date | string;
@@ -26,6 +28,8 @@ export interface DetailVariant {
 
 export interface DetailPost {
   id: string;
+  campaignId: string | null;
+  editorialApproval: unknown;
   title: string | null;
   status: string;
   scheduledAt: Timestamp | null;
@@ -34,15 +38,10 @@ export interface DetailPost {
   variants: DetailVariant[];
 }
 
-const EDITABLE_STATUSES = ["DRAFT", "SCHEDULED"];
-
-// Formateaza un ISO string in formatul cerut de <input type="datetime-local">
-// (YYYY-MM-DDTHH:mm), in fusul orar local al browserului, nu UTC.
-function toDatetimeLocalValue(iso: Timestamp | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+export interface PostDetailProps {
+  post: DetailPost;
+  canEdit: boolean;
+  canApprove: boolean;
 }
 
 function formatDate(value: Timestamp) {
@@ -52,16 +51,20 @@ function formatDate(value: Timestamp) {
 function formatLabel(variant: DetailVariant) {
   if (variant.publishFormat === "STORY") return "Story";
   if (variant.publishFormat === "REEL") return "Reel";
-  return variant.mediaUrls.length > 1 ? "Carusel" : "Postare";
+  if (variant.mediaUrls.length < 2) return "Postare";
+  return variant.platform === "FACEBOOK"
+    ? `Postare cu ${variant.mediaUrls.length} fotografii`
+    : `Carusel · ${variant.mediaUrls.length} imagini`;
 }
 
-export function PostDetail({ post: initialPost, canEdit }: { post: DetailPost; canEdit: boolean }) {
+export function PostDetail({ post: initialPost, canEdit, canApprove }: PostDetailProps) {
   const router = useRouter();
   const [post, setPost] = useState(initialPost);
   const [editing, setEditing] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [scheduleDraft, setScheduleDraft] = useState("");
   const [reschedOpen, setReschedOpen] = useState(false);
+  const [acknowledgeStory, setAcknowledgeStory] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [retrying, setRetrying] = useState<string | null>(null);
@@ -70,10 +73,22 @@ export function PostDetail({ post: initialPost, canEdit }: { post: DetailPost; c
   const isDraft = post.status === "DRAFT";
   const manual = parseManualDraft(post.manualDraft);
   const hasStory = post.variants.some((v) => v.publishFormat === "STORY");
-  const manualOnly = !!manual || hasStory || post.variants.some((v) => v.mediaUrls.length > 1);
-  const editable = canEdit && EDITABLE_STATUSES.includes(post.status);
-  const canApprove = editable && isDraft && !manualOnly && post.variants.length > 0;
+  const hasOverrides = post.variants.some((v) => v.scheduledAt !== null);
+  const review = !!post.editorialApproval || requiresReview(post.campaignId, post.variants);
+  const locked = review && post.status === "SCHEDULED";
+  const editable = canEdit && (isDraft || (post.status === "SCHEDULED" && !locked));
+  const canPublishNow = canEdit && !manual && !isDraft && !review;
+  const allPending = post.variants.length > 0 && post.variants.every(v => v.status === "PENDING" && !v.publishedAt);
+  const formatError = isDraft && !manual ? post.variants.map(reviewFormatError).find(Boolean) : null;
+  const showApproval = isDraft && canEdit && canApprove && !manual && allPending &&
+    !formatError && !!post.scheduledAt && !editing && !reschedOpen;
+  const proposedIso = reschedOpen && scheduleDraft ? fromBucharestInput(scheduleDraft) : null;
   const busy = saving || deleting || !!retrying;
+  const alert = error && (
+    <div role="alert" className="rounded-xl border border-state-error/30 bg-state-error/10 px-4 py-3 text-sm text-state-error">
+      {error}
+    </div>
+  );
 
   async function updatePost(changes: Record<string, unknown>) {
     setSaving(true);
@@ -87,6 +102,7 @@ export function PostDetail({ post: initialPost, canEdit }: { post: DetailPost; c
       const data = await res.json();
       if (!res.ok || !data.post) throw new Error(data.error || "Eroare la salvare");
       setPost(data.post);
+      setAcknowledgeStory(false);
       setReschedOpen(false);
       setEditing(false);
       setDrafts({});
@@ -111,14 +127,33 @@ export function PostDetail({ post: initialPost, canEdit }: { post: DetailPost; c
   }
 
   function approveSchedule() {
-    if (!canApprove || !post.scheduledAt || editing || reschedOpen || busy) return;
+    if (!showApproval || !post.scheduledAt || busy || (hasStory && !acknowledgeStory)) return;
     if (new Date(post.scheduledAt).getTime() <= Date.now()) {
       setError("Alege o dată viitoare înainte de a aproba programarea.");
       return;
     }
-    const accounts = post.variants.map((v) => `${PLATFORM_META[v.platform].label} · ${v.account.accountName}`).join("\n");
-    if (!confirm(`Activezi publicarea automată începând cu ${formatDate(post.scheduledAt)} (ora României)?\n\n${accounts}`)) return;
-    return updatePost({ scheduledAt: post.scheduledAt, approveSchedule: true });
+    const accounts = post.variants.map(v => `${PLATFORM_META[v.platform].label} · ${v.account.accountName} · ${formatLabel(v)}`).join("\n");
+    const confirmText = [
+      `Aprobi publicarea automată pentru ${formatDate(post.scheduledAt)} (ora României)?`,
+      accounts,
+      hasOverrides && "Această oră înlocuiește orele propuse pentru fiecare cont.",
+      hasStory && "În Story se publică doar fișierul, fără text suplimentar sau elemente interactive.",
+    ].filter(Boolean).join("\n\n");
+    if (!confirm(confirmText)) return;
+    return updatePost({
+      scheduledAt: post.scheduledAt,
+      approveSchedule: true,
+      ...(hasStory ? { acknowledgeStory: true } : {}),
+    });
+  }
+
+  function revokeApproval() {
+    if (!locked || !canApprove || !allPending || busy) return;
+    const message = post.editorialApproval
+      ? "Retragi aprobarea pentru toate conturile acestei postări? Postarea revine la ciornă și va necesita o nouă aprobare."
+      : "Readuci postarea la ciornă pentru verificare?";
+    if (!confirm(message)) return;
+    return updatePost({ revokeApproval: true });
   }
 
   function duplicatePost() {
@@ -166,7 +201,7 @@ export function PostDetail({ post: initialPost, canEdit }: { post: DetailPost; c
   }
 
   async function publishNowVariant(variantId: string) {
-    if (isDraft || !canEdit || busy || editing || reschedOpen) return;
+    if (!canPublishNow || busy || editing || reschedOpen) return;
     setRetrying(variantId);
     setError(null);
     try {
@@ -203,7 +238,8 @@ export function PostDetail({ post: initialPost, canEdit }: { post: DetailPost; c
               disabled={busy}
               onClick={() => {
                 setError(null);
-                setScheduleDraft(toDatetimeLocalValue(post.scheduledAt));
+                setScheduleDraft(toBucharestInput(post.scheduledAt));
+                setAcknowledgeStory(false);
                 setReschedOpen(true);
               }}
               className="mt-1 py-1 text-sm font-medium text-signal-bright hover:underline"
@@ -214,7 +250,7 @@ export function PostDetail({ post: initialPost, canEdit }: { post: DetailPost; c
           {reschedOpen && (
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <label className="min-w-0 text-xs text-mist-500">
-                Data și ora locală a dispozitivului
+                Data și ora României
                 <input
                   type="datetime-local"
                   disabled={saving}
@@ -224,8 +260,8 @@ export function PostDetail({ post: initialPost, canEdit }: { post: DetailPost; c
                 />
               </label>
               <button
-                onClick={() => updatePost({ scheduledAt: new Date(scheduleDraft).toISOString() })}
-                disabled={saving || !Number.isFinite(Date.parse(scheduleDraft))}
+                onClick={() => proposedIso && updatePost({ scheduledAt: proposedIso })}
+                disabled={saving || !proposedIso}
                 className="rounded-lg bg-signal px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-signal-bright disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {saving ? "Se salvează…" : isDraft ? "Salvează propunerea" : "Salvează programarea"}
@@ -237,21 +273,26 @@ export function PostDetail({ post: initialPost, canEdit }: { post: DetailPost; c
               >
                 Anulează
               </button>
+              {scheduleDraft && !proposedIso && (
+                <p role="alert" className="basis-full text-xs text-state-error">
+                  Alege o oră validă în România. La schimbarea orei, unele ore lipsesc sau se repetă.
+                </p>
+              )}
             </div>
           )}
         </div>
-        {canEdit && !editing && !reschedOpen && (
+        {canEdit && !locked && !editing && !reschedOpen && (
           <div className="flex flex-wrap gap-2">
             {editable && (
               <button
                 disabled={busy}
-                onClick={() => { setError(null); setEditing(true); }}
+                onClick={() => { setError(null); setAcknowledgeStory(false); setEditing(true); }}
                 className="rounded-lg border border-ink-600 hover:border-ink-500 text-mist-100 text-sm px-3 py-2 transition-colors"
               >
-                Editează textul
+                {hasStory && post.variants.every(v => v.publishFormat === "STORY") ? "Editează notele" : "Editează textul"}
               </button>
             )}
-            {!manual && (!isDraft || !manualOnly) && post.variants.length > 0 && (
+            {!manual && !review && post.variants.length > 0 && (
               <button
                 disabled={busy}
                 onClick={duplicatePost}
@@ -277,20 +318,40 @@ export function PostDetail({ post: initialPost, canEdit }: { post: DetailPost; c
           <p className="mt-1">
             {manual
               ? "Pentru LinkedIn, copiază textul și salvează imaginea originală. Publicarea se face manual."
-              : hasStory
-                ? "Pentru Story, salvează imaginea și adaugă elementele interactive direct în aplicația rețelei înainte de publicare."
-                : manualOnly
-                  ? "Pentru carusel, salvează imaginile în ordinea afișată și publică-le împreună direct în aplicația rețelei."
-                  : "Poți verifica textul și materialele. Modificarea datei păstrează postarea ca ciornă."}
+              : !canApprove
+                ? "Doar proprietarul desemnat poate aproba programarea."
+                : post.scheduledAt
+                  ? "Verifică materialele și ora propusă. Programarea se activează doar după confirmarea ta."
+                  : "Propune o dată, apoi verifică materialele și aprobă programarea."}
           </p>
+          {formatError && <p className="mt-2 text-state-error">{formatError}</p>}
         </div>
       )}
 
-      {error && (
-        <div role="alert" className="rounded-xl border border-state-error/30 bg-state-error/10 px-4 py-3 text-sm text-state-error">
-          {error}
+      {locked && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-signal/20 bg-signal-soft px-4 py-3 text-sm">
+          <div className="min-w-0 flex-1 basis-64">
+            <p className="font-semibold text-mist-100">
+              {post.editorialApproval ? "Publicarea automată este activă." : "Lipsește aprobarea pentru publicare."}
+            </p>
+            <p className="mt-1 text-mist-300">
+              {allPending
+                ? post.editorialApproval
+                  ? "Pentru a modifica textul sau data, retrage mai întâi aprobarea. Postarea va reveni la ciornă."
+                  : "Readu postarea la ciornă pentru a o verifica și aproba."
+                : "Procesarea a început. Verifică starea fiecărui cont mai jos."}
+            </p>
+          </div>
+          {canApprove && allPending && (
+            <button type="button" disabled={busy} onClick={revokeApproval}
+              className="rounded-lg border border-signal/30 px-3 py-2 font-semibold text-signal-bright hover:bg-ink-800 disabled:opacity-50">
+              {saving ? "Se retrage…" : post.editorialApproval ? "Retrage aprobarea" : "Readu la ciornă"}
+            </button>
+          )}
         </div>
       )}
+
+      {!showApproval && !editing && alert}
 
       <div className="space-y-4">
         {manual && (
@@ -320,6 +381,7 @@ export function PostDetail({ post: initialPost, canEdit }: { post: DetailPost; c
 
               <PostReviewContent
                 label={meta.label}
+                story={variant.publishFormat === "STORY"}
                 text={drafts[variant.id] ?? variant.content}
                 mediaUrls={variant.mediaUrls}
                 onEdit={editing ? (value) => setDrafts((prev) => ({ ...prev, [variant.id]: value })) : undefined}
@@ -329,7 +391,7 @@ export function PostDetail({ post: initialPost, canEdit }: { post: DetailPost; c
               {!isDraft && variant.status === "FAILED" && variant.errorLog && (
                 <div className="mt-3 rounded-lg bg-state-error/10 border border-state-error/30 px-3 py-2">
                   <p className="text-xs text-state-error">{variant.errorLog}</p>
-                  {canEdit && <button
+                  {canPublishNow && <button
                     onClick={() => publishNowVariant(variant.id)}
                     disabled={busy || editing || reschedOpen}
                     className="text-xs text-signal-bright font-medium hover:underline mt-1.5 disabled:opacity-50"
@@ -339,11 +401,7 @@ export function PostDetail({ post: initialPost, canEdit }: { post: DetailPost; c
                 </div>
               )}
 
-              {/* Statusul ramane "PENDING" (nu "FAILED") atat timp cat mai
-                  sunt reincercari automate disponibile (max 3) - fara asta,
-                  o eroare reala ar parea ca "asteapta", fara nicio explicatie,
-                  pana la a 3-a incercare esuata. */}
-              {!isDraft && variant.status === "PENDING" && (canEdit || variant.errorLog) && (
+              {!isDraft && variant.status === "PENDING" && (canPublishNow || variant.errorLog) && (
                 <div
                   className={`mt-3 rounded-lg px-3 py-2 ${
                     variant.retryCount > 0
@@ -351,16 +409,8 @@ export function PostDetail({ post: initialPost, canEdit }: { post: DetailPost; c
                       : "bg-ink-900 border border-ink-700"
                   }`}
                 >
-                  {variant.retryCount > 0 && variant.errorLog && (
-                    <>
-                      <p className="text-xs text-state-warning font-medium">
-                        A eșuat de {variant.retryCount} {variant.retryCount === 1 ? "dată" : "ori"} — se reîncearcă
-                        automat (max 3 încercări).
-                      </p>
-                      <p className="text-xs text-mist-500 mt-1">{variant.errorLog}</p>
-                    </>
-                  )}
-                  {canEdit && <button
+                  {variant.errorLog && <p className="text-xs text-mist-500">{variant.errorLog}</p>}
+                  {canPublishNow && <button
                     onClick={() => publishNowVariant(variant.id)}
                     disabled={busy || editing || reschedOpen}
                     className="text-xs text-signal-bright font-medium hover:underline mt-1.5 disabled:opacity-50"
@@ -380,16 +430,41 @@ export function PostDetail({ post: initialPost, canEdit }: { post: DetailPost; c
         })}
       </div>
 
-      {canApprove && post.scheduledAt && !editing && !reschedOpen && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-mist-500">Confirmarea activează publicarea pe toate conturile de mai sus.</p>
-          <button
-            disabled={busy}
-            onClick={approveSchedule}
-            className="rounded-xl bg-signal px-4 py-3 text-sm font-semibold text-white hover:bg-signal-bright disabled:opacity-50"
-          >
-            {saving ? "Se salvează…" : "Aprobă și programează"}
-          </button>
+      {(showApproval || editing) && alert}
+
+      {showApproval && post.scheduledAt && (
+        <div className="space-y-4 rounded-2xl border border-signal/25 bg-ink-800 p-4 text-sm sm:p-5">
+          {hasStory && (
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl bg-signal-soft p-3 text-mist-100">
+              <input
+                type="checkbox"
+                checked={acknowledgeStory}
+                disabled={busy}
+                onChange={event => setAcknowledgeStory(event.target.checked)}
+                className="mt-0.5 size-4 shrink-0 accent-signal"
+              />
+              <span>
+                Accept ca în Story să apară doar imaginea sau clipul, fără text suplimentar, sondaje, întrebări interactive sau linkuri active.
+              </span>
+            </label>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 flex-1 basis-64">
+              <p className="font-semibold text-mist-100">{formatDate(post.scheduledAt)} (ora României)</p>
+              <p className="mt-1 text-mist-500 [overflow-wrap:anywhere]">
+                {post.variants.map(v => `${PLATFORM_META[v.platform].label} · ${v.account.accountName}`).join(" / ")}
+              </p>
+              {hasOverrides && <p className="mt-1 text-mist-300">Această oră va înlocui orele propuse pentru fiecare cont.</p>}
+            </div>
+            <button
+              type="button"
+              disabled={busy || (hasStory && !acknowledgeStory)}
+              onClick={approveSchedule}
+              className="rounded-xl bg-signal px-4 py-3 text-sm font-semibold text-white hover:bg-signal-bright disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {saving ? "Se salvează…" : "Aprobă și programează"}
+            </button>
+          </div>
         </div>
       )}
 

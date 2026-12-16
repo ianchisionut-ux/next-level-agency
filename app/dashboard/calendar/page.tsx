@@ -9,6 +9,7 @@ import { InternalTeamCalendar } from "@/app/components/calendar/internal-team-ca
 import { GoogleCalendarControls } from "@/app/components/calendar/google-calendar-controls";
 import { isGoogleCalendarConfigured } from "@/lib/google-calendar";
 import { parseManualDraft } from "@/lib/manual-draft";
+import { requiresReview } from "@/lib/editorial-format";
 
 export const dynamic = "force-dynamic";
 
@@ -92,7 +93,8 @@ export default async function CalendarPage({
     },
     select: {
       id: true, title: true, status: true, scheduledAt: true, updatedAt: true, manualDraft: true,
-      variants: { select: { platform: true, content: true, mediaUrls: true } },
+      campaignId: true, editorialApproval: true,
+      variants: { select: { platform: true, publishFormat: true, content: true, mediaUrls: true } },
     },
     orderBy: { scheduledAt: "asc" },
   });
@@ -126,7 +128,8 @@ export default async function CalendarPage({
       status: p.status,
       scheduledAt: p.scheduledAt!.toISOString(),
       updatedAt: p.updatedAt.toISOString(),
-      previewUrl: p.status === "DRAFT"
+      approvalLocked: p.status === "SCHEDULED" && (!!p.editorialApproval || requiresReview(p.campaignId, p.variants)),
+      previewUrl: p.status === "DRAFT" || !!p.editorialApproval
         ? p.variants[0]?.mediaUrls[0] ?? parseManualDraft(p.manualDraft)?.mediaUrls[0]
         : undefined,
       platforms: p.variants.map((v) => v.platform as PlatformKey),

@@ -109,6 +109,8 @@ model Workspace {
   // Obiectiv lunar de interacțiuni, setat manual de user (opțional).
   // Folosit pentru bara de progres "X% din obiectiv" pe /dashboard/analytics.
   monthlyEngagementGoal Int?
+  // When set, only this workspace owner may approve reviewed publications.
+  editorialApproverId String?
 
   members               WorkspaceMember[]
   invitations           WorkspaceInvitation[]
@@ -158,6 +160,8 @@ model Post {
 
   // Editorial material for a channel without a connected publishing account.
   manualDraft Json?
+  // Owner, time, Story consent and digest of the exact approved payload.
+  editorialApproval Json?
   // A DRAFT may have a proposed calendar date. Only SCHEDULED can be sent.
   scheduledAt DateTime?
   createdAt   DateTime  @default(now())

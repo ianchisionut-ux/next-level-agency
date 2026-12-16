@@ -59,11 +59,15 @@ async function loadSuggestedKeywords(workspaceId: string): Promise<string[]> {
   }
 }
 
-async function loadBestTimeHint(workspaceId: string): Promise<string | null> {
+async function loadBestTimeHint(workspaceId: string) {
   const engagementByVariant = await fetchEngagementByVariant(workspaceId);
   const bestTimeSlots = await computeBestTimeToPost(workspaceId, engagementByVariant);
   const bestTime = bestTimeSlots[0] ?? null;
-  return bestTime ? `${bestTime.dayLabel}, ${String(bestTime.hour).padStart(2, "0")}:00` : null;
+  return bestTime ? {
+    day: bestTime.dayOfWeek,
+    hour: bestTime.hour,
+    label: `${bestTime.dayLabel}, ${String(bestTime.hour).padStart(2, "0")}:00`,
+  } : null;
 }
 
 export default async function ComposePage({
@@ -80,7 +84,10 @@ export default async function ComposePage({
   // -> best-time -> campanie), adaugand de 4-5 ori latenta de retea catre
   // baza de date pe fiecare incarcare a paginii de compunere.
   const [accounts, suggestedHashtags, suggestedKeywords, bestTimeHint, campaign] = await Promise.all([
-    prisma.connectedAccount.findMany({ where: { workspaceId, isActive: true } }),
+    prisma.connectedAccount.findMany({
+      where: { workspaceId, isActive: true },
+      select: { id: true, platform: true, accountName: true },
+    }),
     loadSuggestedHashtags(workspaceId),
     loadSuggestedKeywords(workspaceId),
     loadBestTimeHint(workspaceId),
@@ -93,7 +100,7 @@ export default async function ComposePage({
     <div className="space-y-6">
       <PageHeader
         title="Postare nouă"
-        description="Scrie o dată, publică peste tot — sau ajustează per platformă."
+        description="Alege conturile și pregătește textul și imaginile pentru fiecare platformă."
       />
 
       <Composer

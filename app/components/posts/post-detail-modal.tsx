@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { Modal } from "@/app/components/ui/modal";
-import { PostDetail, DetailPost } from "@/app/components/posts/post-detail";
+import { PostDetail, type PostDetailProps } from "@/app/components/posts/post-detail";
 
 export function PostDetailModal({ postId, onClose }: { postId: string | null; onClose: () => void }) {
-  const [detail, setDetail] = useState<{ post: DetailPost; canEdit: boolean } | null>(null);
+  const [detail, setDetail] = useState<PostDetailProps | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -23,7 +23,7 @@ export function PostDetailModal({ postId, onClose }: { postId: string | null; on
       .then((data) => {
         if (cancelled) return;
         if (data.error) throw new Error(data.error);
-        setDetail({ post: data.post, canEdit: data.canEdit === true });
+        setDetail({ post: data.post, canEdit: data.canEdit === true, canApprove: data.canApprove === true });
       })
       .catch((err) => {
         if (!cancelled) setError(err instanceof Error ? err.message : "Eroare la încărcare");
