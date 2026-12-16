@@ -156,6 +156,9 @@ model Post {
 
   useSameContent Boolean @default(true)
 
+  // Editorial material for a channel without a connected publishing account.
+  manualDraft Json?
+  // A DRAFT may have a proposed calendar date. Only SCHEDULED can be sent.
   scheduledAt DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt

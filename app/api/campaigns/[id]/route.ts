@@ -25,7 +25,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
     const posts = await prisma.post.findMany({
       where: { campaignId: id },
-      include: { variants: { include: { account: true, insights: true } } },
+      include: { variants: { include: { account: { select: { id: true, accountName: true } }, insights: true } } },
       orderBy: { createdAt: "desc" },
     });
 

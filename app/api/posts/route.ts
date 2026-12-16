@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
 
     const posts = await prisma.post.findMany({
       where: { workspaceId },
-      include: { variants: { include: { account: true } } },
+      include: { variants: { include: { account: { select: { id: true, accountName: true } } } } },
       orderBy: { createdAt: "desc" },
     });
 
@@ -134,7 +134,7 @@ export async function POST(req: NextRequest) {
 
     const finalPost = await prisma.post.findUnique({
       where: { id: post.id },
-      include: { variants: { include: { account: true } } },
+      include: { variants: { include: { account: { select: { id: true, accountName: true } } } } },
     });
 
     return NextResponse.json({ post: finalPost }, { status: 201 });

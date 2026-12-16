@@ -2,7 +2,6 @@ import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/session";
 import { PostDetail } from "@/app/components/posts/post-detail";
-import { PlatformKey } from "@/lib/platform-meta";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +12,30 @@ export default async function PostDetailPage({ params }: { params: Promise<{ id:
 
   const post = await prisma.post.findUnique({
     where: { id },
-    include: { variants: { include: { account: true } } },
+    select: {
+      id: true,
+      workspaceId: true,
+      title: true,
+      status: true,
+      scheduledAt: true,
+      updatedAt: true,
+      manualDraft: true,
+      variants: {
+        select: {
+          id: true,
+          platform: true,
+          publishFormat: true,
+          content: true,
+          mediaUrls: true,
+          status: true,
+          errorLog: true,
+          retryCount: true,
+          scheduledAt: true,
+          publishedAt: true,
+          account: { select: { accountName: true } },
+        },
+      },
+    },
   });
   if (!post) notFound();
 
@@ -22,25 +44,5 @@ export default async function PostDetailPage({ params }: { params: Promise<{ id:
   });
   if (!member) notFound();
 
-  return (
-    <PostDetail
-      post={{
-        id: post.id,
-        status: post.status,
-        scheduledAt: post.scheduledAt?.toISOString() ?? null,
-        variants: post.variants.map((v) => ({
-          id: v.id,
-          platform: v.platform as PlatformKey,
-          content: v.content,
-          mediaUrls: v.mediaUrls,
-          status: v.status,
-          errorLog: v.errorLog,
-          retryCount: v.retryCount,
-          scheduledAt: v.scheduledAt?.toISOString() ?? null,
-          publishedAt: v.publishedAt?.toISOString() ?? null,
-          accountName: v.account.accountName,
-        })),
-      }}
-    />
-  );
+  return <PostDetail key={post.id} post={post} canEdit={member.role !== "VIEWER"} />;
 }

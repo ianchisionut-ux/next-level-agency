@@ -2,11 +2,20 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/session";
+import { parseManualDraft } from "@/lib/manual-draft";
+
+const reviewInclude = {
+  variants: { include: { account: { select: { accountName: true, isActive: true, workspaceId: true, platform: true } } } },
+} satisfies Prisma.PostInclude;
+
+const conflict = () => NextResponse.json(
+  { error: "Postarea a fost modificată. Reîncarcă pagina înainte de a continua." }, { status: 409 }
+);
 
 async function assertAccess(userId: string, postId: string) {
   const post = await prisma.post.findUnique({
     where: { id: postId },
-    include: { variants: { include: { account: true } } },
+    include: reviewInclude,
   });
   if (!post) return { post: null, error: NextResponse.json({ error: "Postare inexistentă" }, { status: 404 }) };
 
@@ -25,10 +34,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Neautentificat" }, { status: 401 });
 
-    const { post, error } = await assertAccess(user.userId, id);
+    const { post, error, role } = await assertAccess(user.userId, id);
     if (error) return error;
 
-    return NextResponse.json({ post });
+    return NextResponse.json({ post, canEdit: role !== "VIEWER" });
   } catch (err) {
     console.error("Eroare la incarcarea postarii:", err);
     return NextResponse.json({ error: "Nu am putut încărca postarea" }, { status: 500 });
@@ -41,8 +50,9 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Neautentificat" }, { status: 401 });
 
-    const { post, error } = await assertAccess(user.userId, id);
+    const { error, role } = await assertAccess(user.userId, id);
     if (error) return error;
+    if (role === "VIEWER") return NextResponse.json({ error: "Ai acces doar pentru citire." }, { status: 403 });
 
     // Postarile publicate raman pe platformele sociale. Aici stergem doar
     // evidenta locala si datele analitice dependente din NextLevel.
@@ -61,6 +71,10 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
 
 interface UpdatePostBody {
   scheduledAt?: string | null;
+  approveSchedule?: boolean;
+  expectedUpdatedAt?: string;
+  expectedStatus?: string;
+  manualContent?: string;
   variants?: Array<{ id: string; content: string; mediaUrls: string[]; scheduledAt?: string | null; publishFormat?: "POST" | "STORY" | "REEL" }>;
 }
 
@@ -70,49 +84,65 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Neautentificat" }, { status: 401 });
 
-    const { post, error } = await assertAccess(user.userId, id);
+    const { post, error, role } = await assertAccess(user.userId, id);
     if (error) return error;
-
-    if (post!.status === "PUBLISHED" || post!.status === "PUBLISHING") {
-      return NextResponse.json(
-        { error: "Nu poți edita o postare deja publicată sau în curs de publicare" },
-        { status: 409 }
-      );
-    }
+    if (role === "VIEWER") return NextResponse.json({ error: "Ai acces doar pentru citire." }, { status: 403 });
 
     const body: UpdatePostBody = await req.json();
+    if ((post.status !== "DRAFT" && post.status !== "SCHEDULED") ||
+        (body.expectedStatus !== undefined && body.expectedStatus !== post.status) ||
+        (body.expectedUpdatedAt !== undefined && post.updatedAt.toISOString() !== body.expectedUpdatedAt)) return conflict();
 
-    await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-      if (body.scheduledAt !== undefined) {
-        await tx.post.update({
-          where: { id },
-          data: {
-            scheduledAt: body.scheduledAt ? new Date(body.scheduledAt) : null,
-            status: body.scheduledAt ? "SCHEDULED" : "DRAFT",
-          },
-        });
-      }
+    const manual = parseManualDraft(post.manualDraft);
+    const proposed = body.scheduledAt === undefined ? post.scheduledAt :
+      body.scheduledAt === null ? null : new Date(body.scheduledAt);
+    if (proposed && !Number.isFinite(proposed.getTime())) {
+      return NextResponse.json({ error: "Data propusă nu este validă." }, { status: 400 });
+    }
+    if (body.manualContent !== undefined && (!manual || typeof body.manualContent !== "string" ||
+        !body.manualContent.trim() || post.status !== "DRAFT" || post.variants.length > 0)) {
+      return NextResponse.json({ error: "Verifică textul ciornei manuale." }, { status: 400 });
+    }
+    if (body.variants !== undefined && (!Array.isArray(body.variants) ||
+        body.variants.some(v => !v || typeof v.content !== "string" ||
+          !post.variants.some(saved => saved.id === v.id && saved.status === "PENDING")))) {
+      return NextResponse.json({ error: "Varianta nu poate fi modificată." }, { status: 400 });
+    }
+    // Approval is its own action against the exact saved revision the editor reviewed.
+    const approve = body.approveSchedule === true;
+    if (approve && (post.status !== "DRAFT" || !body.expectedUpdatedAt ||
+        body.variants !== undefined || body.manualContent !== undefined ||
+        !proposed || proposed.getTime() !== post.scheduledAt?.getTime() || proposed.getTime() <= Date.now() ||
+        post.manualDraft !== null || !post.variants.length || post.variants.some(v =>
+          v.status !== "PENDING" || v.publishedAt || v.externalPostId || v.mediaUrls.length > 1 ||
+          !["POST","REEL"].includes(v.publishFormat) || !v.account.isActive ||
+          v.account.workspaceId !== post.workspaceId || v.platform !== v.account.platform))) {
+      return NextResponse.json({ error: "Verifică data viitoare, conturile și formatul înainte de aprobare." }, { status: 409 });
+    }
+    const updated = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      const changed = await tx.post.updateMany({
+        where: { id, status: post.status, updatedAt: post.updatedAt },
+        data: {
+          updatedAt: new Date(),
+          scheduledAt: proposed,
+          status: approve || (post.status === "SCHEDULED" && proposed) ? "SCHEDULED" : "DRAFT",
+          ...(manual && body.manualContent !== undefined ? { manualDraft: { ...manual, content: body.manualContent } } : {}),
+        },
+      });
+      if (!changed.count) return null;
 
       for (const v of body.variants ?? []) {
         await tx.postVariant.update({
-          where: { id: v.id },
+          where: { id: v.id, postId: id, status: "PENDING" },
           data: {
             content: v.content,
-            mediaUrls: v.mediaUrls,
-            scheduledAt: v.scheduledAt ? new Date(v.scheduledAt) : null,
-            ...(v.publishFormat !== undefined ? { publishFormat: v.publishFormat } : {}),
-            status: "PENDING", // resetam orice eroare anterioara odata ce s-a editat
-            errorLog: null,
           },
         });
       }
+      return tx.post.findUniqueOrThrow({ where: { id }, include: reviewInclude });
     });
-
-    const updated = await prisma.post.findUnique({
-      where: { id },
-      include: { variants: { include: { account: true } } },
-    });
-    return NextResponse.json({ post: updated });
+    if (!updated) return conflict();
+    return NextResponse.json({ post: updated, canEdit: true });
   } catch (err) {
     console.error("Eroare la editarea postarii:", err);
     return NextResponse.json({ error: "Nu am putut edita postarea" }, { status: 500 });

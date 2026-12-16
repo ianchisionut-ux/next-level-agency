@@ -23,7 +23,10 @@ export async function POST(
     const member = await prisma.workspaceMember.findUnique({
       where: { userId_workspaceId: { userId: user.userId, workspaceId: variant.post.workspaceId } },
     });
-    if (!member) return NextResponse.json({ error: "Nu ai acces la această postare" }, { status: 403 });
+    if (!member || member.role === "VIEWER") return NextResponse.json({ error: "Nu ai acces la publicare." }, { status: 403 });
+    if (variant.post.status === "DRAFT" || variant.post.manualDraft !== null) {
+      return NextResponse.json({ error: "Ciorna necesită aprobare înainte de publicare." }, { status: 409 });
+    }
 
     // "Publică acum" - disponibil atat pentru variante esuate, cat si pentru
     // cele in asteptare (programate dar inca neincercate, sau in reincercare

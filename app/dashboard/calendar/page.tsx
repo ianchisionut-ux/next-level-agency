@@ -8,6 +8,7 @@ import { PlatformKey } from "@/lib/platform-meta";
 import { InternalTeamCalendar } from "@/app/components/calendar/internal-team-calendar";
 import { GoogleCalendarControls } from "@/app/components/calendar/google-calendar-controls";
 import { isGoogleCalendarConfigured } from "@/lib/google-calendar";
+import { parseManualDraft } from "@/lib/manual-draft";
 
 export const dynamic = "force-dynamic";
 
@@ -29,9 +30,9 @@ function startOfWeek(d: Date): Date {
 }
 
 const VIEW_DESCRIPTIONS: Record<CalendarViewMode, string> = {
-  month: "Vedere lunară a tuturor postărilor programate. Trage un post pe altă zi ca să-l reprogramezi.",
-  week: "Vedere săptămânală, cu toate postările zilei vizibile dintr-o privire.",
-  day: "Toate postările programate pentru ziua selectată, în ordine cronologică.",
+  month: "Deschide o postare pentru a verifica textul și materialele pentru fiecare platformă.",
+  week: "Vezi postările săptămânii și deschide-le pentru verificare.",
+  day: "Postările zilei, în ordine cronologică.",
 };
 
 export default async function CalendarPage({
@@ -89,7 +90,10 @@ export default async function CalendarPage({
       workspaceId: workspace.id,
       scheduledAt: { gte: rangeStart, lte: rangeEnd },
     },
-    include: { variants: true },
+    select: {
+      id: true, title: true, status: true, scheduledAt: true, updatedAt: true, manualDraft: true,
+      variants: { select: { platform: true, content: true, mediaUrls: true } },
+    },
     orderBy: { scheduledAt: "asc" },
   });
 
@@ -121,6 +125,10 @@ export default async function CalendarPage({
       title: p.title || p.variants[0]?.content.slice(0, 40) || "(fără titlu)",
       status: p.status,
       scheduledAt: p.scheduledAt!.toISOString(),
+      updatedAt: p.updatedAt.toISOString(),
+      previewUrl: p.status === "DRAFT"
+        ? p.variants[0]?.mediaUrls[0] ?? parseManualDraft(p.manualDraft)?.mediaUrls[0]
+        : undefined,
       platforms: p.variants.map((v) => v.platform as PlatformKey),
     }));
 
@@ -143,8 +151,8 @@ export default async function CalendarPage({
         currentUserId={user.userId}
         anchorDate={anchor.toISOString()}
       />
-      <div className="border-t border-ink-700 pt-6">
-        <h2 className="font-display text-lg font-semibold">Calendar editorial clienți</h2>
+      <div id="editorial" className="scroll-mt-14 lg:scroll-mt-0 border-t border-ink-700 pt-6">
+        <h2 className="font-display text-lg font-semibold">Calendar editorial · {workspace.name}</h2>
         <p className="mt-1 text-sm text-mist-500">{VIEW_DESCRIPTIONS[viewMode]}</p>
       </div>
       <CalendarView viewMode={viewMode} anchorDate={anchor.toISOString()} posts={calendarPosts} />

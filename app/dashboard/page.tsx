@@ -33,7 +33,8 @@ export default async function DashboardPage() {
     // singura ora, pentru toate platformele), ora reala sta pe Post.scheduledAt.
     prisma.postVariant.findMany({
       where: {
-        post: { workspaceId },
+        // Datele de pe ciorne sunt doar propuneri în calendarul editorial.
+        post: { workspaceId, status: { not: "DRAFT" } },
         OR: [{ scheduledAt: { not: null } }, { post: { scheduledAt: { not: null } } }],
       },
       include: { post: { select: { id: true, status: true, scheduledAt: true } } },

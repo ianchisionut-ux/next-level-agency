@@ -6,12 +6,15 @@ import Link from "next/link";
 import { PlatformIcon } from "@/app/components/ui/platform-icon";
 import { StatusBadge } from "@/app/components/ui/status-badge";
 import { PlatformKey } from "@/lib/platform-meta";
+import { DraftThumbnail } from "./draft-thumbnail";
 
 export interface CalendarPost {
   id: string;
   title: string;
   status: string;
   scheduledAt: string;
+  updatedAt: string;
+  previewUrl?: string;
   platforms: PlatformKey[];
 }
 
@@ -67,7 +70,7 @@ function dateKey(d: Date): string {
 }
 
 function formatTime(d: Date): string {
-  return d.toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Bucharest" });
 }
 
 const STATUS_DOT: Record<string, string> = {
@@ -106,7 +109,7 @@ export function CalendarView({
 
   function navigate(mode: CalendarViewMode, date: Date) {
     const d = dateKey(date);
-    router.push(`/dashboard/calendar?view=${mode}&date=${d}`);
+    router.push(`/dashboard/calendar?view=${mode}&date=${d}#editorial`);
   }
 
   function shiftAnchor(delta: number) {
@@ -122,24 +125,27 @@ export function CalendarView({
     const target = new Date(newDate);
     target.setHours(original.getHours(), original.getMinutes(), 0, 0);
 
-    if (post.status === "PUBLISHED" || post.status === "PUBLISHING") {
-      setError("Nu poți reprograma o postare deja publicată.");
-      setTimeout(() => setError(null), 3000);
-      return;
-    }
+    if (!canMove(post) || dateKey(original) === dateKey(target)) return;
+    setError(null);
 
     try {
       const res = await fetch(`/api/posts/${post.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scheduledAt: target.toISOString() }),
+        body: JSON.stringify({
+          scheduledAt: target.toISOString(),
+          expectedStatus: post.status,
+          expectedUpdatedAt: post.updatedAt,
+        }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Eroare la reprogramare");
       router.refresh();
+      if (!res.ok) throw new Error(data.error || "Nu am putut modifica data.");
+      if (post.status === "DRAFT" && data.post?.status !== "DRAFT") {
+        throw new Error("Starea postării s-a schimbat. Verifică detaliile înainte de a continua.");
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Eroare la reprogramare");
-      setTimeout(() => setError(null), 3000);
+      setError(err instanceof Error ? err.message : "Nu am putut modifica data.");
     }
   }
 
@@ -169,6 +175,11 @@ export function CalendarView({
 
   const prevLabel = viewMode === "day" ? "← Ziua trecută" : viewMode === "week" ? "← Săptămâna trecută" : "← Luna trecută";
   const nextLabel = viewMode === "day" ? "Ziua următoare →" : viewMode === "week" ? "Săptămâna următoare →" : "Luna viitoare →";
+  const days = viewMode === "month"
+    ? buildMonthGrid(anchor.getFullYear(), anchor.getMonth() + 1)
+    : viewMode === "week" ? buildWeekGrid(anchor) : [anchor];
+  const activeDays = days.filter((d) => postsByDay.has(dateKey(d)));
+  const listDays = activeDays.filter((d) => viewMode !== "month" || d.getMonth() === anchor.getMonth());
 
   return (
     <div className="space-y-4">
@@ -209,48 +220,54 @@ export function CalendarView({
         </div>
       </div>
 
+      {activeDays.some((day) => postsByDay.get(dateKey(day))?.some((p) => p.status === "DRAFT")) && (
+        <p className="rounded-xl border border-signal/20 bg-signal-soft px-4 py-3 text-sm text-mist-300">
+          <strong className="text-mist-100">Ciornele au date propuse.</strong> Poți modifica data fără să activezi publicarea automată.
+        </p>
+      )}
       {error && (
-        <div className="rounded-xl border border-state-error/30 bg-state-error/10 px-4 py-2.5 text-sm text-state-error">
+        <div role="alert" className="rounded-xl border border-state-error/30 bg-state-error/10 px-4 py-2.5 text-sm text-state-error">
           {error}
         </div>
       )}
 
-      {viewMode === "month" && (
-        <MonthGrid
-          anchor={anchor}
-          postsByDay={postsByDay}
-          today={today}
-          draggingId={draggingId}
-          dragOverDay={dragOverDay}
-          setDraggingId={setDraggingId}
-          setDragOverDay={setDragOverDay}
-          onDrop={handleDrop}
-        />
+      {viewMode === "day" ? <DayList posts={postsByDay.get(dateKey(anchor)) ?? []} /> : (
+        <>
+          <div className="hidden xl:block">
+            <CalendarGrid
+              days={days}
+              anchor={anchor}
+              postsByDay={postsByDay}
+              today={today}
+              draggingId={draggingId}
+              dragOverDay={dragOverDay}
+              setDraggingId={setDraggingId}
+              setDragOverDay={setDragOverDay}
+              onDrop={handleDrop}
+            />
+            <p className="mt-3 text-xs text-mist-500">
+              Poți muta o ciornă sau o postare programată pe altă zi. Ora rămâne aceeași.
+            </p>
+          </div>
+          <div className="space-y-4 xl:hidden">
+            {listDays.length === 0 && <p className="text-sm text-mist-500">Nicio postare în această perioadă.</p>}
+            {listDays.map((day) => (
+              <section key={dateKey(day)}>
+                <h3 className="mb-1.5 text-sm font-medium text-mist-300">
+                  {day.toLocaleDateString("ro-RO", { weekday: "long", day: "numeric", month: "long" })}
+                </h3>
+                <DayList posts={postsByDay.get(dateKey(day)) ?? []} />
+              </section>
+            ))}
+          </div>
+        </>
       )}
-
-      {viewMode === "week" && (
-        <WeekGrid
-          anchor={anchor}
-          postsByDay={postsByDay}
-          today={today}
-          draggingId={draggingId}
-          dragOverDay={dragOverDay}
-          setDraggingId={setDraggingId}
-          setDragOverDay={setDragOverDay}
-          onDrop={handleDrop}
-        />
-      )}
-
-      {viewMode === "day" && <DayList posts={postsByDay.get(dateKey(anchor)) ?? []} />}
-
-      <p className="text-xs text-mist-500">
-        Trage orice postare (cu excepția celor deja publicate) pe altă zi ca s-o reprogramezi — ora rămâne neschimbată.
-      </p>
     </div>
   );
 }
 
 interface GridProps {
+  days: Date[];
   anchor: Date;
   postsByDay: Map<string, CalendarPost[]>;
   today: string;
@@ -261,27 +278,39 @@ interface GridProps {
   onDrop: (day: Date) => void;
 }
 
+function canMove(post: CalendarPost) {
+  return post.status === "DRAFT" || post.status === "SCHEDULED";
+}
+
 function DayCard({ post, draggingId, setDraggingId }: { post: CalendarPost; draggingId: string | null; setDraggingId: (id: string | null) => void }) {
+  const draft = post.status === "DRAFT";
   return (
     <Link
       href={`/dashboard/posts/${post.id}`}
-      draggable
+      draggable={canMove(post)}
       onDragStart={() => setDraggingId(post.id)}
       onDragEnd={() => setDraggingId(null)}
-      className={`flex items-center gap-1 rounded-md border border-ink-600 bg-ink-900 px-1.5 py-1 text-[10px] text-mist-300 hover:border-signal transition-colors cursor-grab active:cursor-grabbing ${
+      className={`block rounded-lg border border-ink-600 bg-ink-900 px-2 py-1.5 text-xs text-mist-300 hover:border-signal transition-colors ${
+        draft ? "border-dashed" : ""
+      } ${canMove(post) ? "cursor-grab active:cursor-grabbing" : ""} ${
         draggingId === post.id ? "opacity-40" : ""
       }`}
       title={post.title}
     >
-      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_DOT[post.status] ?? "bg-mist-500"}`} />
-      {post.platforms[0] && <PlatformIcon platform={post.platforms[0]} size={10} />}
-      <span className="truncate">{post.title}</span>
+      <span className="mb-1 flex flex-wrap items-center gap-1 text-[11px]">
+        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_DOT[post.status] ?? "bg-mist-500"}`} />
+        {draft && <span className="font-semibold">Ciornă</span>}
+        <time dateTime={post.scheduledAt} className="font-mono">{formatTime(new Date(post.scheduledAt))}</time>
+        {post.platforms.map((platform, i) => <PlatformIcon key={i} platform={platform} size={11} />)}
+      </span>
+      <DraftThumbnail url={post.previewUrl} large />
+      <span className="line-clamp-2 break-words text-mist-100">{post.title}</span>
     </Link>
   );
 }
 
-function MonthGrid({ anchor, postsByDay, today, draggingId, dragOverDay, setDraggingId, setDragOverDay, onDrop }: GridProps) {
-  const days = buildMonthGrid(anchor.getFullYear(), anchor.getMonth() + 1);
+function CalendarGrid({ days, anchor, postsByDay, today, draggingId, dragOverDay, setDraggingId, setDragOverDay, onDrop }: GridProps) {
+  const week = days.length === 7;
 
   return (
     <div className="rounded-2xl border border-ink-700 bg-ink-800 shadow-card overflow-hidden">
@@ -296,7 +325,7 @@ function MonthGrid({ anchor, postsByDay, today, draggingId, dragOverDay, setDrag
       <div className="grid grid-cols-7">
         {days.map((day) => {
           const key = dateKey(day);
-          const isCurrentMonth = day.getMonth() === anchor.getMonth();
+          const isCurrentMonth = week || day.getMonth() === anchor.getMonth();
           const isToday = key === today;
           const dayPosts = postsByDay.get(key) ?? [];
           const isDragOver = dragOverDay === key;
@@ -313,7 +342,7 @@ function MonthGrid({ anchor, postsByDay, today, draggingId, dragOverDay, setDrag
                 e.preventDefault();
                 onDrop(day);
               }}
-              className={`min-h-[130px] border-b border-r border-ink-700 p-1.5 sm:p-2 transition-colors ${
+              className={`${week ? "min-h-[420px]" : "min-h-[130px]"} border-b border-r border-ink-700 p-1.5 sm:p-2 transition-colors ${
                 isCurrentMonth ? "bg-transparent" : "bg-ink-900/40"
               } ${isDragOver ? "bg-signal-soft" : ""}`}
             >
@@ -330,96 +359,13 @@ function MonthGrid({ anchor, postsByDay, today, draggingId, dragOverDay, setDrag
               </span>
 
               <div className="mt-1 space-y-1">
-                {dayPosts.slice(0, 5).map((post) => (
+                {(week ? dayPosts : dayPosts.slice(0, 5)).map((post) => (
                   <DayCard key={post.id} post={post} draggingId={draggingId} setDraggingId={setDraggingId} />
                 ))}
-                {dayPosts.length > 5 && (
-                  <p className="text-[10px] text-mist-500 pl-1">+{dayPosts.length - 5} mai multe</p>
+                {!week && dayPosts.length > 5 && (
+                  <Link href={`/dashboard/calendar?view=day&date=${key}#editorial`} className="text-xs text-signal-bright hover:underline">+{dayPosts.length - 5} mai multe</Link>
                 )}
               </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function WeekGrid({ anchor, postsByDay, today, draggingId, dragOverDay, setDraggingId, setDragOverDay, onDrop }: GridProps) {
-  const days = buildWeekGrid(anchor);
-
-  return (
-    <div className="rounded-2xl border border-ink-700 bg-ink-800 shadow-card overflow-hidden">
-      <div className="grid grid-cols-7 border-b border-ink-700">
-        {days.map((day) => {
-          const isToday = dateKey(day) === today;
-          return (
-            <div key={dateKey(day)} className="px-2 py-2.5 text-center border-l border-ink-700 first:border-l-0">
-              <div className="text-xs text-mist-500 uppercase tracking-wide">
-                {DAY_LABELS[(day.getDay() + 6) % 7]}
-              </div>
-              <div
-                className={`mt-0.5 inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-mono ${
-                  isToday ? "bg-signal text-white font-semibold" : "text-mist-300"
-                }`}
-              >
-                {day.getDate()}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      <div className="grid grid-cols-7" style={{ minHeight: 420 }}>
-        {days.map((day) => {
-          const key = dateKey(day);
-          const dayPosts = postsByDay.get(key) ?? [];
-          const isDragOver = dragOverDay === key;
-
-          return (
-            <div
-              key={key}
-              onDragOver={(e) => {
-                e.preventDefault();
-                setDragOverDay(key);
-              }}
-              onDragLeave={() => setDragOverDay(null)}
-              onDrop={(e) => {
-                e.preventDefault();
-                onDrop(day);
-              }}
-              className={`border-l border-ink-700 first:border-l-0 p-2 space-y-1.5 transition-colors ${
-                isDragOver ? "bg-signal-soft" : ""
-              }`}
-            >
-              {dayPosts.length === 0 ? (
-                <p className="text-[10px] text-mist-700 text-center pt-4">—</p>
-              ) : (
-                dayPosts.map((post) => {
-                  const time = new Date(post.scheduledAt);
-                  return (
-                    <Link
-                      key={post.id}
-                      href={`/dashboard/posts/${post.id}`}
-                      draggable
-                      onDragStart={() => setDraggingId(post.id)}
-                      onDragEnd={() => setDraggingId(null)}
-                      className={`block rounded-lg border border-ink-600 bg-ink-900 px-2 py-1.5 text-xs hover:border-signal transition-colors cursor-grab active:cursor-grabbing ${
-                        draggingId === post.id ? "opacity-40" : ""
-                      }`}
-                    >
-                      <div className="flex items-center gap-1.5 mb-1">
-                        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_DOT[post.status] ?? "bg-mist-500"}`} />
-                        <span className="text-mist-500 font-mono text-[10px]">{formatTime(time)}</span>
-                        {post.platforms.map((p, i) => (
-                          <PlatformIcon key={i} platform={p} size={11} />
-                        ))}
-                      </div>
-                      <p className="text-mist-300 truncate">{post.title}</p>
-                    </Link>
-                  );
-                })
-              )}
             </div>
           );
         })}
@@ -436,7 +382,7 @@ function DayList({ posts }: { posts: CalendarPost[] }) {
   if (sorted.length === 0) {
     return (
       <div className="rounded-2xl border border-dashed border-ink-700 bg-ink-800 p-10 text-center">
-        <p className="text-sm text-mist-500">Nimic programat în această zi.</p>
+        <p className="text-sm text-mist-500">Nicio postare în această zi.</p>
       </div>
     );
   }
@@ -447,17 +393,20 @@ function DayList({ posts }: { posts: CalendarPost[] }) {
         <Link
           key={post.id}
           href={`/dashboard/posts/${post.id}`}
-          className="flex items-center gap-4 px-5 py-4 hover:bg-ink-900/50 transition-colors"
+          className="flex flex-wrap items-center gap-2 sm:gap-4 px-4 py-3 hover:bg-ink-900/50 transition-colors"
         >
-          <div className="w-14 shrink-0 font-mono text-sm text-mist-300">
+          <time dateTime={post.scheduledAt} className="shrink-0 font-mono text-sm text-mist-300">
             {formatTime(new Date(post.scheduledAt))}
-          </div>
+          </time>
           <div className="flex items-center gap-1.5 shrink-0">
             {post.platforms.map((p, i) => (
               <PlatformIcon key={i} platform={p} size={15} />
             ))}
           </div>
-          <p className="flex-1 min-w-0 truncate text-sm text-mist-100">{post.title}</p>
+          <div className="order-last w-full sm:order-none sm:w-auto sm:flex-1 flex items-center gap-3 min-w-0">
+            <DraftThumbnail url={post.previewUrl} />
+            <p className="min-w-0 break-words text-sm text-mist-100">{post.title}</p>
+          </div>
           <StatusBadge status={post.status} />
         </Link>
       ))}

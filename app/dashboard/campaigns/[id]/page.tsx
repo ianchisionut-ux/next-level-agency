@@ -3,7 +3,9 @@ import { getActiveWorkspace } from "@/lib/session";
 import { redirect, notFound } from "next/navigation";
 import Link from "next/link";
 import { PlatformIcon } from "@/app/components/ui/platform-icon";
-import { PLATFORM_META, PlatformKey } from "@/lib/platform-meta";
+import { PlatformKey } from "@/lib/platform-meta";
+import { parseManualDraft } from "@/lib/manual-draft";
+import { DraftThumbnail } from "@/app/components/calendar/draft-thumbnail";
 
 export const dynamic = "force-dynamic";
 
@@ -21,18 +23,25 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
   const workspace = await getActiveWorkspace();
   if (!workspace) redirect("/login");
 
-  // Cele doua interogari sunt independente (posts se filtreaza direct dupa
-  // campaignId, nu dupa rezultatul primei) - le rulam in paralel si doar
-  // verificam apartenenta la workspace dupa, inainte sa afisam ceva.
+  // Ambele interogări se limitează la spațiul activ.
   const [campaign, posts] = await Promise.all([
-    prisma.campaign.findUnique({ where: { id } }),
+    prisma.campaign.findUnique({ where: { id, workspaceId: workspace.id } }),
     prisma.post.findMany({
-      where: { campaignId: id },
-      include: { variants: { include: { account: true, insights: true } } },
-      orderBy: { createdAt: "desc" },
+      where: { campaignId: id, workspaceId: workspace.id },
+      select: {
+        id: true, title: true, status: true, scheduledAt: true, manualDraft: true,
+        variants: { select: { id: true, platform: true, content: true, mediaUrls: true, insights: true } },
+      },
+      orderBy: [{ scheduledAt: { sort: "asc", nulls: "last" } }, { createdAt: "desc" }],
     }),
   ]);
-  if (!campaign || campaign.workspaceId !== workspace.id) notFound();
+  if (!campaign) notFound();
+
+  const firstDraft = posts.find((post) => post.status === "DRAFT" && post.scheduledAt)?.scheduledAt;
+  const calendarDate = firstDraft?.toLocaleDateString("sv-SE", { timeZone: "Europe/Bucharest" });
+  const dateTime = new Intl.DateTimeFormat("ro-RO", {
+    day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Bucharest",
+  });
 
   let totalEngagement = 0;
   let totalImpressions = 0;
@@ -52,15 +61,15 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
         <Link href="/dashboard/campaigns" className="text-sm text-signal-bright hover:underline">
           ← Toate campaniile
         </Link>
-        <div className="flex items-start justify-between mt-3">
+        <div className="flex flex-col sm:flex-row gap-3 items-start justify-between mt-3">
           <div>
             <h1 className="font-display text-2xl font-semibold">{campaign.name}</h1>
             {campaign.description && <p className="text-sm text-mist-500 mt-1">{campaign.description}</p>}
             {(campaign.startDate || campaign.endDate) && (
               <p className="text-xs text-mist-500 mt-1">
-                {campaign.startDate ? new Date(campaign.startDate).toLocaleDateString("ro-RO") : "…"}
+                {campaign.startDate ? campaign.startDate.toLocaleDateString("ro-RO", { timeZone: "Europe/Bucharest" }) : "…"}
                 {" – "}
-                {campaign.endDate ? new Date(campaign.endDate).toLocaleDateString("ro-RO") : "…"}
+                {campaign.endDate ? campaign.endDate.toLocaleDateString("ro-RO", { timeZone: "Europe/Bucharest" }) : "…"}
               </p>
             )}
           </div>
@@ -108,8 +117,20 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
       )}
 
       <div className="rounded-2xl border border-ink-700 bg-ink-800 shadow-card">
-        <div className="px-5 py-4 border-b border-ink-700">
-          <h2 className="font-display font-semibold text-base">Postările din campanie</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-ink-700">
+          <div>
+            <h2 className="font-display font-semibold text-base">Postările din campanie</h2>
+            {calendarDate && (
+              <p className="mt-1 text-sm text-mist-500">
+                Ciornele nu se publică automat. Orele afișate sunt cele din România.
+              </p>
+            )}
+          </div>
+          {calendarDate && (
+            <Link href={`/dashboard/calendar?view=month&date=${calendarDate}#editorial`} className="text-sm font-medium text-signal-bright hover:underline">
+              Deschide calendarul editorial →
+            </Link>
+          )}
         </div>
         {posts.length === 0 ? (
           <p className="px-5 py-10 text-center text-sm text-mist-500">
@@ -124,7 +145,10 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
                 className="flex items-center justify-between px-5 py-4 hover:bg-ink-900/50 transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="flex -space-x-1.5">
+                  {post.status === "DRAFT" && (
+                    <DraftThumbnail url={post.variants[0]?.mediaUrls[0] ?? parseManualDraft(post.manualDraft)?.mediaUrls[0]} />
+                  )}
+                  <div className="hidden sm:flex shrink-0 -space-x-1.5 empty:hidden">
                     {post.variants.map((v) => (
                       <div
                         key={v.id}
@@ -134,9 +158,16 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
                       </div>
                     ))}
                   </div>
-                  <p className="text-sm text-mist-100 truncate">
-                    {post.title || post.variants[0]?.content.slice(0, 60) || "(fără text)"}
-                  </p>
+                  <div className="min-w-0">
+                    <p className="text-sm text-mist-100 break-words">
+                      {post.title || post.variants[0]?.content.slice(0, 60) || "(fără text)"}
+                    </p>
+                    {post.scheduledAt && (
+                      <time className="mt-1 block text-xs text-mist-500" dateTime={post.scheduledAt.toISOString()}>
+                        {post.status === "DRAFT" && "Data propusă · "}{dateTime.format(post.scheduledAt)}
+                      </time>
+                    )}
+                  </div>
                 </div>
                 <span className="shrink-0 ml-3 rounded-full bg-ink-700 px-2.5 py-1 text-[11px] text-mist-300">
                   {STATUS_LABELS[post.status] ?? post.status}

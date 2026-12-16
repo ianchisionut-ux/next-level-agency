@@ -59,12 +59,12 @@ export function MiniWeekCalendar({ posts }: { posts: MiniWeekPost[] }) {
     <div className="rounded-2xl border border-ink-700 bg-ink-800 shadow-card overflow-hidden">
       <div className="flex items-center justify-between px-4 py-3 border-b border-ink-700">
         <h2 className="font-display font-semibold text-base">Săptămâna aceasta</h2>
-        <Link href="/dashboard/calendar?view=week" className="text-xs text-signal-bright hover:underline font-medium">
+        <Link href="/dashboard/calendar?view=week#editorial" className="text-xs text-signal-bright hover:underline font-medium">
           Calendar complet →
         </Link>
       </div>
 
-      <div className="grid grid-cols-7">
+      <div className="grid grid-cols-[repeat(7,minmax(124px,1fr))] overflow-x-auto">
         {days.map((day, i) => {
           const key = dateKey(day);
           const isToday = key === todayKey;
@@ -87,12 +87,18 @@ export function MiniWeekCalendar({ posts }: { posts: MiniWeekPost[] }) {
                   <Link
                     key={post.id}
                     href={`/dashboard/posts/${post.id}`}
-                    className="flex items-center gap-1.5 rounded-md border border-ink-600 bg-ink-900 px-2 py-1.5 text-xs text-mist-300 hover:border-signal transition-colors"
+                    className="block rounded-md border border-ink-600 bg-ink-900 px-2 py-1.5 text-xs text-mist-300 hover:border-signal transition-colors"
                     title={post.title}
                   >
-                    <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_DOT[post.status] ?? "bg-mist-500"}`} />
-                    {post.platforms[0] && <PlatformIcon platform={post.platforms[0]} size={11} />}
-                    <span className="truncate">{post.title}</span>
+                    <span className="flex flex-wrap items-center gap-1 text-[11px]">
+                      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_DOT[post.status] ?? "bg-mist-500"}`} />
+                      {post.status === "DRAFT" && <span className="font-semibold">Ciornă</span>}
+                      <time dateTime={post.scheduledAt}>{new Date(post.scheduledAt).toLocaleTimeString("ro-RO", {
+                        hour: "2-digit", minute: "2-digit", timeZone: "Europe/Bucharest",
+                      })}</time>
+                      {post.platforms[0] && <PlatformIcon platform={post.platforms[0]} size={11} />}
+                    </span>
+                    <span className="mt-1 block truncate text-mist-100">{post.title}</span>
                   </Link>
                 ))}
                 {dayPosts.length > 5 && (

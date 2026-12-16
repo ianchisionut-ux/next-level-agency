@@ -16,7 +16,8 @@ export async function processScheduledVariants() {
 
   const duePosts = await prisma.post.findMany({
     where: {
-      status: { in: ["SCHEDULED"] },
+      status: "SCHEDULED",
+      variants: { some: {} },
       scheduledAt: { lte: now },
     },
     include: {
@@ -27,7 +28,12 @@ export async function processScheduledVariants() {
   const results: Array<{ postId: string; variantId: string; success: boolean }> = [];
 
   for (const post of duePosts) {
-    await prisma.post.update({ where: { id: post.id }, data: { status: "PUBLISHING" } });
+    // The calendar may have changed since the selection. Only claim this revision once.
+    const claimed = await prisma.post.updateMany({
+      where: { id: post.id, status: "SCHEDULED", updatedAt: post.updatedAt, scheduledAt: { lte: now } },
+      data: { status: "PUBLISHING" },
+    });
+    if (!claimed.count) continue;
 
     for (const variant of post.variants) {
       if (variant.status !== "PENDING") continue;
@@ -166,6 +172,7 @@ async function dispatchToPlatform(
 
 async function recomputePostStatus(postId: string) {
   const variants = await prisma.postVariant.findMany({ where: { postId } });
+  if (!variants.length) return;
 
   const allDone = variants.every((v) => v.status === "PUBLISHED" || v.status === "FAILED");
   if (!allDone) return; // mai sunt variante PENDING/PUBLISHING (retry in asteptare)
