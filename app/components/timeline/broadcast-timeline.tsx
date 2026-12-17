@@ -23,12 +23,18 @@ interface Props {
 const DAY_COUNT = 7;
 const HOUR_START = 6;
 const HOUR_END = 23;
+const PLOT_HEIGHT = 248;
+const PLOT_INSET = 8;
+const MARKER_SIZE = 24;
+const MARKER_TRAVEL = PLOT_HEIGHT - 2 * PLOT_INSET - MARKER_SIZE;
 
 export function BroadcastTimeline({ variants }: Props) {
   const router = useRouter();
   const toast = useToast();
   const [hovered, setHovered] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
   const [deletingPostId, setDeletingPostId] = useState<string | null>(null);
+  const activePreview = selected ?? hovered;
 
   async function deletePost(postId: string) {
     if (!confirm("Sigur vrei să ștergi această postare din NextLevel? Dacă este deja publicată, va rămâne pe rețeaua socială.")) return;
@@ -39,6 +45,7 @@ export function BroadcastTimeline({ variants }: Props) {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Postarea nu a putut fi ștearsă");
       setHovered(null);
+      setSelected(null);
       toast.success("Postarea a fost ștearsă din Timeline.");
       router.refresh();
     } catch (error) {
@@ -70,12 +77,11 @@ export function BroadcastTimeline({ variants }: Props) {
     return map;
   }, [variants, days]);
 
-  const totalHours = HOUR_END - HOUR_START;
   const hasAnyItem = Array.from(grouped.values()).some((items) => items.length > 0);
 
   return (
     <div className="rounded-2xl border border-ink-700 bg-ink-800 shadow-card overflow-hidden">
-      <div className="px-4 py-3 border-b border-ink-700 flex items-center justify-between">
+      <div className="px-4 py-3 border-b border-ink-700 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="font-display font-semibold text-base">Ce se publică următoarele 7 zile</h2>
           <p className="text-xs text-mist-500 mt-0.5">Fiecare punct e o postare programată pe o platformă</p>
@@ -88,7 +94,7 @@ export function BroadcastTimeline({ variants }: Props) {
           <p className="text-sm text-mist-500">Nimic programat în următoarele 7 zile.</p>
         </div>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto overflow-y-hidden">
           <div className="min-w-[900px]">
             {/* header cu zile */}
             <div className="grid grid-cols-7 border-b border-ink-700">
@@ -102,63 +108,92 @@ export function BroadcastTimeline({ variants }: Props) {
               ))}
             </div>
 
-            {/* lanes cu postari */}
-            <div className="grid grid-cols-7 relative" style={{ height: 130 }}>
-            {days.map((day, i) => {
-              const items = grouped.get(day.toDateString()) ?? [];
-              return (
-                <div key={i} className="relative border-l border-ink-700 first:border-l-0">
-                  {items.map((item) => {
-                    const d = new Date(item.scheduledAt!);
-                    const hour = d.getHours() + d.getMinutes() / 60;
-                    const clamped = Math.min(Math.max(hour, HOUR_START), HOUR_END);
-                    const topPct = ((clamped - HOUR_START) / totalHours) * 100;
-                    const meta = PLATFORM_META[item.platform];
-                    const isHovered = hovered === item.id;
+            <div className="grid grid-cols-7" style={{ minHeight: PLOT_HEIGHT }}>
+              {days.map((day, i) => {
+                const items = grouped.get(day.toDateString()) ?? [];
+                return (
+                  <div key={i} className="grid min-w-0 grid-cols-1 border-l border-ink-700 first:border-l-0">
+                    {items.map((item) => {
+                      const date = new Date(item.scheduledAt!);
+                      const hour = date.getHours() + date.getMinutes() / 60;
+                      const clamped = Math.min(Math.max(hour, HOUR_START), HOUR_END);
+                      const markerTop = PLOT_INSET + MARKER_TRAVEL * ((clamped - HOUR_START) / (HOUR_END - HOUR_START));
+                      const time = date.toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" });
+                      const meta = PLATFORM_META[item.platform];
+                      const expanded = activePreview === item.id;
+                      const markerId = `timeline-marker-${item.id}`;
+                      const previewId = `timeline-preview-${item.id}`;
 
-                    return (
-                      <div
-                        key={item.id}
-                        className="absolute left-1/2 -translate-x-1/2 group"
-                        style={{ top: `${topPct}%` }}
-                        onMouseEnter={() => setHovered(item.id)}
-                        onMouseLeave={() => setHovered(null)}
-                      >
+                      return (
                         <div
-                          className="h-3 w-3 rounded-full ring-2 ring-ink-800 cursor-pointer transition-transform"
-                          style={{
-                            background: meta.color,
-                            transform: isHovered ? "scale(1.5)" : "scale(1)",
-                            opacity: item.status === "FAILED" ? 0.5 : 1,
+                          key={item.id}
+                          className={`pointer-events-none col-start-1 row-start-1 flex min-w-0 flex-col items-center self-start ${expanded ? "z-10" : ""}`}
+                          style={{ marginTop: markerTop }}
+                          onPointerEnter={(event) => {
+                            if (event.pointerType === "mouse") setHovered(item.id);
                           }}
-                        />
-                        {isHovered && (
-                          <div className="absolute z-10 left-1/2 -translate-x-1/2 top-5 w-56 rounded-xl border border-ink-600 bg-ink-950 shadow-card p-3">
-                            <div className="flex items-center gap-1.5 mb-1.5">
-                              <PlatformIcon platform={item.platform} size={14} />
-                              <span className="text-xs font-medium text-mist-100">{meta.label}</span>
-                              <span className="text-xs text-mist-500 ml-auto font-mono">
-                                {d.toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" })}
-                              </span>
+                          onPointerLeave={() => setHovered((current) => current === item.id ? null : current)}
+                          onBlur={(event) => {
+                            if (!event.currentTarget.contains(event.relatedTarget)) {
+                              setSelected((current) => current === item.id ? null : current);
+                            }
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key !== "Escape" || !expanded) return;
+                            event.preventDefault();
+                            document.getElementById(markerId)?.focus();
+                            setSelected(null);
+                            setHovered(null);
+                          }}
+                        >
+                          <button
+                            id={markerId}
+                            type="button"
+                            aria-label={`${meta.label}, ${time}${item.content ? `: ${item.content.slice(0, 80)}` : ""}`}
+                            aria-expanded={expanded}
+                            aria-controls={expanded ? previewId : undefined}
+                            className="pointer-events-auto grid size-6 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-signal"
+                            onClick={() => {
+                              setSelected(selected === item.id ? null : item.id);
+                              setHovered(null);
+                            }}
+                          >
+                            <span
+                              className="h-3 w-3 rounded-full ring-2 ring-ink-800 transition-transform"
+                              style={{
+                                background: meta.color,
+                                transform: expanded ? "scale(1.5)" : "scale(1)",
+                                opacity: item.status === "FAILED" ? 0.5 : 1,
+                              }}
+                            />
+                          </button>
+                          {expanded && (
+                            <div id={previewId} className="pointer-events-auto w-full px-1.5 pb-2 sm:px-2">
+                              <div className="rounded-xl border border-ink-600 bg-ink-950 p-2.5 shadow-card">
+                                <div className="mb-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                                  <PlatformIcon platform={item.platform} size={14} />
+                                  <span className="text-xs font-medium text-mist-100">{meta.label}</span>
+                                  <time dateTime={item.scheduledAt ?? undefined} className="ml-auto font-mono text-xs text-mist-500">{time}</time>
+                                </div>
+                                <p className="whitespace-pre-wrap text-xs text-mist-300 [overflow-wrap:anywhere]">{item.content}</p>
+                                <button
+                                  type="button"
+                                  disabled={deletingPostId === item.postId}
+                                  onClick={() => deletePost(item.postId)}
+                                  className="mt-2.5 w-full rounded-lg border border-state-error/30 px-2 py-1.5 text-xs font-medium text-state-error transition hover:bg-state-error/10 disabled:cursor-wait disabled:opacity-50"
+                                >
+                                  {deletingPostId === item.postId ? "Se șterge…" : "Șterge postarea"}
+                                </button>
+                              </div>
                             </div>
-                            <p className="text-xs text-mist-300 line-clamp-3">{item.content}</p>
-                            <button
-                              type="button"
-                              disabled={deletingPostId === item.postId}
-                              onClick={() => deletePost(item.postId)}
-                              className="mt-2.5 w-full rounded-lg border border-state-error/30 px-2.5 py-1.5 text-xs font-medium text-state-error transition hover:bg-state-error/10 disabled:cursor-wait disabled:opacity-50"
-                            >
-                              {deletingPostId === item.postId ? "Se șterge…" : "Șterge postarea"}
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              );
-            })}
-          </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}

@@ -51,7 +51,7 @@ export function MiniWeekCalendar({ posts, editorialCalendar }: {
       <div className="flex items-center justify-between px-4 py-3 border-b border-ink-700">
         <h2 className="font-display font-semibold text-base">Săptămâna aceasta</h2>
         <Link
-          href={expanded ? "/dashboard" : editorialCalendarHref("week")}
+          href={expanded ? "/dashboard" : editorialCalendarHref("month")}
           scroll={false}
           aria-expanded={expanded}
           aria-controls="editorial"
