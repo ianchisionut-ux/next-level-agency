@@ -166,16 +166,13 @@ export function Sidebar({
           aria-valuenow={collapsed ? 0 : 1}
           aria-valuetext={collapsed ? "Meniu restrâns" : "Meniu extins"}
           aria-keyshortcuts="ArrowLeft ArrowRight Home End Enter Space"
-          title={collapsed ? "Trage spre dreapta pentru a extinde meniul" : "Trage spre stânga pentru a restrânge meniul"}
           className="signal-sidebar-resize-handle"
           onPointerDown={startSidebarDrag}
           onPointerUp={endSidebarDrag}
           onPointerCancel={(event) => endSidebarDrag(event, true)}
           onLostPointerCapture={(event) => endSidebarDrag(event, true)}
           onKeyDown={handleSidebarKey}
-        >
-          <span aria-hidden="true" />
-        </div>
+        />
         <div className="signal-sidebar-header px-5 py-6">
           <div className="signal-sidebar-brand flex items-center justify-between mb-5">
             <div className="flex items-center gap-2">
@@ -198,9 +195,9 @@ export function Sidebar({
 
       <nav id="signal-primary-navigation" aria-label="Navigare Signal" className="signal-sidebar-nav flex-1 overflow-y-auto px-3">
         {visibleNavGroups.map((group) => (
-          <div key={group.label} className="mb-5">
+          <div key={group.label} className="signal-sidebar-nav-group mb-5">
             <div className="signal-sidebar-group-label mb-1.5 px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-nav-text-muted/60">{group.label}</div>
-            <div className="space-y-1">
+            <div className="signal-sidebar-nav-items space-y-1">
               {group.items.map((item) => {
                 const active = item.href === "/dashboard"
                   ? pathname === item.href
