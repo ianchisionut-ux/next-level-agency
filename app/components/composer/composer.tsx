@@ -7,6 +7,7 @@ import { PlatformIcon } from "@/app/components/ui/platform-icon";
 import { PlatformPreview } from "@/app/components/composer/platform-preview";
 import { EmojiPicker } from "@/app/components/composer/emoji-picker";
 import { DictationButton } from "@/app/components/composer/dictation-button";
+import { MediaUploader } from "@/app/components/composer/media-uploader";
 import { requiresReview, reviewFormatError } from "@/lib/editorial-format";
 import { fromBucharestInput, toBucharestInput } from "@/lib/editorial-time";
 
@@ -242,18 +243,20 @@ export function Composer({
   }
 
   async function handleUpload(files: File[], target: "shared" | PlatformKey) {
-    if (uploading || !files.length) return;
+    if (uploading || submitting || !files.length) return;
     const current = target === "shared" ? sharedMedia : getVariant(target).mediaUrls;
     const meta = target === "shared" ? hasMeta : isMeta(target);
     if (meta && current.length + files.length > (story ? 1 : 10)) {
-      setError(story ? "Un Story conține un singur fișier." : "Poți încărca cel mult 10 fotografii.");
-      return;
+      const message = story ? "Un Story conține un singur fișier." : "Poți încărca cel mult 10 fotografii.";
+      setError(message);
+      return message;
     }
     if (meta && current.length + files.length > 1 &&
         (files.some(file => file.type !== "image/jpeg" || !/\.jpe?g$/i.test(file.name)) ||
          current.some(url => !/\.jpe?g(?:[?#]|$)/i.test(url)))) {
-      setError("Pentru un carusel sau o galerie alege între 2 și 10 fotografii JPEG.");
-      return;
+      const message = "Pentru un carusel sau o galerie alege între 2 și 10 fotografii JPEG.";
+      setError(message);
+      return message;
     }
     setUploading(true);
     setError(null);
@@ -273,7 +276,9 @@ export function Composer({
         else updateVariant(target, { mediaUrls: next });
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Eroare la upload");
+      const message = err instanceof Error ? err.message : "Eroare la upload";
+      setError(message);
+      return message;
     } finally {
       setUploading(false);
     }
@@ -609,6 +614,7 @@ export function Composer({
                 meta={hasMeta}
                 story={story}
                 uploading={uploading}
+                disabled={submitting}
               />
             </div>
           </div>
@@ -656,6 +662,7 @@ export function Composer({
                     meta={isMeta(activeTab)}
                     story={story}
                     uploading={uploading}
+                    disabled={submitting}
                   />
                 </div>
                 {!review && <label className="block text-xs text-mist-500 pt-1">
@@ -851,80 +858,6 @@ function CharCounts({ content, platforms }: { content: string; platforms: Platfo
           </span>
         );
       })}
-    </div>
-  );
-}
-
-function MediaUploader({
-  mediaUrls,
-  onUpload,
-  onChange,
-  meta,
-  story,
-  uploading,
-}: {
-  mediaUrls: string[];
-  onUpload: (files: File[]) => void;
-  onChange: (urls: string[]) => void;
-  meta: boolean;
-  story: boolean;
-  uploading: boolean;
-}) {
-  const canAdd = !meta || mediaUrls.length < (story ? 1 : 10);
-  const ordered = meta && mediaUrls.length > 1;
-  const move = (index: number, step: number) => {
-    const next = mediaUrls.slice();
-    [next[index], next[index + step]] = [next[index + step], next[index]];
-    onChange(next);
-  };
-  return (
-    <div className="min-w-0">
-      {ordered && <p className="mb-2 text-xs text-mist-400">Ordinea fotografiilor · {mediaUrls.length}/10</p>}
-      <div className="flex flex-wrap gap-2">
-        {mediaUrls.map((url, i) => (
-          <div key={url} className="w-20 overflow-hidden rounded-lg border border-ink-600">
-            <div className="relative h-20">
-              {isVideoUrl(url) ? (
-                <video src={url} className="h-full w-full object-cover" preload="metadata" />
-              ) : (
-                <img src={url} alt={`Fotografia ${i+1}`} className="h-full w-full object-cover" />
-              )}
-              {ordered && <span className="absolute top-0 left-0 rounded-br-md bg-black/75 px-1.5 py-1 text-xs text-white">{i+1}</span>}
-              <button
-                type="button" disabled={uploading}
-                aria-label={`Elimină fișierul ${i+1}`}
-                onClick={() => onChange(mediaUrls.filter((_, n) => n !== i))}
-                className="absolute top-0 right-0 size-8 rounded-bl-lg bg-black/75 text-white hover:bg-black"
-              >
-                ×
-              </button>
-            </div>
-            {ordered && (
-              <div className="flex">
-                <button type="button" className="h-9 flex-1 hover:bg-signal-soft disabled:opacity-30" disabled={uploading || i === 0}
-                  aria-label={`Mută fotografia ${i+1} la stânga`} onClick={() => move(i,-1)}>←</button>
-                <button type="button" className="h-9 flex-1 hover:bg-signal-soft disabled:opacity-30" disabled={uploading || i === mediaUrls.length - 1}
-                  aria-label={`Mută fotografia ${i+1} la dreapta`} onClick={() => move(i,1)}>→</button>
-              </div>
-            )}
-          </div>
-        ))}
-        {canAdd && <label className="h-20 w-20 rounded-lg border border-dashed border-ink-600 hover:border-signal focus-within:ring-2 focus-within:ring-signal flex items-center justify-center text-mist-400 text-xs cursor-pointer transition-colors">
-          {uploading ? "Se încarcă…" : "+ Media"}
-          <input
-            type="file"
-            accept={meta && story ? "image/jpeg,video/mp4,video/quicktime" : meta && mediaUrls.length ? "image/jpeg" : "image/jpeg,image/png,image/webp,video/mp4,video/quicktime"}
-            multiple={!meta || !story}
-            disabled={uploading}
-            className="sr-only"
-            onChange={(event) => {
-              const files = Array.from(event.target.files ?? []);
-              onUpload(files);
-              event.target.value = "";
-            }}
-          />
-        </label>}
-      </div>
     </div>
   );
 }

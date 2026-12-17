@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { KeyboardEvent, PointerEvent } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { WorkspaceSwitcher, WorkspaceOption } from "@/app/components/ui/workspace-switcher";
-import { LogOut, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { LogOut } from "lucide-react";
 import "./sidebar.css";
 
 const NAV_GROUPS = [
@@ -43,15 +44,49 @@ export function Sidebar({
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const drag = useRef<{ pointerId: number; startX: number; collapsed: boolean } | null>(null);
   useEffect(() => {
     try { setCollapsed(localStorage.getItem("signal.sidebar.collapsed") === "true"); } catch { /* Storage can be disabled. */ }
   }, []);
-  function toggleCollapsed() {
-    setCollapsed(value => {
-      const next = !value;
-      try { localStorage.setItem("signal.sidebar.collapsed", String(next)); } catch { /* Keep the current-session preference. */ }
-      return next;
-    });
+  function setSidebarCollapsed(next: boolean) {
+    setCollapsed(next);
+    try { localStorage.setItem("signal.sidebar.collapsed", String(next)); } catch { /* Keep the current-session preference. */ }
+  }
+  function startSidebarDrag(event: PointerEvent<HTMLDivElement>) {
+    if (!event.isPrimary || event.button !== 0 || drag.current) return;
+    event.preventDefault();
+    event.currentTarget.focus({ preventScroll: true });
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current = { pointerId: event.pointerId, startX: event.clientX, collapsed };
+    setDragging(true);
+  }
+  function endSidebarDrag(event: PointerEvent<HTMLDivElement>, cancelled = false) {
+    const activeDrag = drag.current;
+    if (!activeDrag || activeDrag.pointerId !== event.pointerId) return;
+    drag.current = null;
+    setDragging(false);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    if (cancelled) return;
+    const movement = event.clientX - activeDrag.startX;
+    // A deliberate directional drag is required; clicking the rail leaves the layout unchanged.
+    if (!activeDrag.collapsed && movement <= -32) setSidebarCollapsed(true);
+    else if (activeDrag.collapsed && movement >= 32) setSidebarCollapsed(false);
+  }
+  function handleSidebarKey(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Escape" && drag.current) {
+      const activePointer = drag.current.pointerId;
+      drag.current = null;
+      setDragging(false);
+      if (event.currentTarget.hasPointerCapture(activePointer)) event.currentTarget.releasePointerCapture(activePointer);
+      event.preventDefault();
+    } else if (["ArrowLeft", "ArrowRight", "Home", "End", "Enter", " "].includes(event.key)) {
+      event.preventDefault();
+      if (drag.current) return;
+      if (event.key === "ArrowLeft" || event.key === "Home") setSidebarCollapsed(true);
+      else if (event.key === "ArrowRight" || event.key === "End") setSidebarCollapsed(false);
+      else setSidebarCollapsed(!collapsed);
+    }
   }
   const showMobileBack = pathname !== "/dashboard";
   const visibleNavGroups = NAV_GROUPS.map((group) => ({
@@ -115,10 +150,32 @@ export function Sidebar({
 
       <aside
         data-collapsed={collapsed}
+        data-dragging={dragging}
         className={`signal-sidebar fixed inset-y-0 left-0 z-50 w-60 border-r border-nav-border bg-nav-bg flex flex-col text-nav-text transition-transform duration-200 ease-out lg:translate-x-0 ${
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
+        <div
+          role="separator"
+          tabIndex={0}
+          aria-label="Redimensionează meniul lateral"
+          aria-orientation="vertical"
+          aria-controls="signal-primary-navigation"
+          aria-valuemin={0}
+          aria-valuemax={1}
+          aria-valuenow={collapsed ? 0 : 1}
+          aria-valuetext={collapsed ? "Meniu restrâns" : "Meniu extins"}
+          aria-keyshortcuts="ArrowLeft ArrowRight Home End Enter Space"
+          title={collapsed ? "Trage spre dreapta pentru a extinde meniul" : "Trage spre stânga pentru a restrânge meniul"}
+          className="signal-sidebar-resize-handle"
+          onPointerDown={startSidebarDrag}
+          onPointerUp={endSidebarDrag}
+          onPointerCancel={(event) => endSidebarDrag(event, true)}
+          onLostPointerCapture={(event) => endSidebarDrag(event, true)}
+          onKeyDown={handleSidebarKey}
+        >
+          <span aria-hidden="true" />
+        </div>
         <div className="signal-sidebar-header px-5 py-6">
           <div className="signal-sidebar-brand flex items-center justify-between mb-5">
             <div className="flex items-center gap-2">
@@ -126,9 +183,6 @@ export function Sidebar({
               <img src="/brand/logo-mark-dark.png" alt="Next Level" className="h-9 w-9 object-contain" />
               <span className="signal-sidebar-label font-display font-semibold text-lg tracking-tight text-nav-text">Signal</span>
             </div>
-            <button type="button" onClick={toggleCollapsed} aria-expanded={!collapsed} aria-controls="signal-primary-navigation" aria-label={collapsed ? "Extinde meniul lateral" : "Restrânge meniul lateral"} title={collapsed ? "Extinde meniul lateral" : "Restrânge meniul lateral"} className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-nav-border text-nav-text-muted hover:bg-nav-bg-hover hover:text-nav-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal lg:inline-flex">
-              {collapsed ? <PanelLeftOpen size={17} aria-hidden="true" /> : <PanelLeftClose size={17} aria-hidden="true" />}
-            </button>
             <button
               onClick={() => setMobileOpen(false)}
               aria-label="Închide meniul"

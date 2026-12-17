@@ -6,9 +6,10 @@
   --color-ink-700: #d7e1ee;
   --color-ink-600: #b6c7dd;
   --color-mist-100: #172b49;
-  --color-mist-300: #3c526e;
-  --color-mist-500: #52657d;
-  --color-mist-700: #60728a;
+  --color-mist-300: #334b68;
+  --color-mist-500: #405570;
+  --color-mist-700: #52667f;
+  --color-nav-text-muted: #b7c9e2;
   --color-state-success: #15803d;
   --color-state-warning: #a64b08;
   --color-state-error: #b91c1c;
@@ -23,7 +24,17 @@
   --signal-shadow: 0 2px 8px #18325206, 0 8px 24px #18325205;
   background: #edf2f8;
   color: var(--color-mist-100);
+  font-size: 15px;
+  font-weight: 450;
+  line-height: 1.55;
 }
+.signal-dashboard .text-sm { font-size: 15px; line-height: 1.55; }
+.signal-dashboard .text-xs { font-size: 13px; line-height: 1.5; }
+.signal-dashboard [class~="text-[11px]"] { font-size: 12px; line-height: 1.5; }
+.signal-dashboard-main h2 { font-size: 17px; font-weight: 750; line-height: 1.4; }
+.signal-dashboard-main h3 { font-weight: 700; }
+.signal-dashboard-main button { font-weight: 600; }
+.signal-dashboard-main :is(input, select, textarea) { font-weight: 500; }
 .signal-dashboard .signal-workspace-content { max-width: none; }
 @media (min-width: 1024px) {
   .signal-dashboard:has(.signal-sidebar[data-collapsed="true"]) { --signal-sidebar-width: 4.75rem; }
@@ -43,7 +54,7 @@
   padding: 0 0 18px;
   border-bottom: 1px solid #cbd9ea;
 }
-.signal-dashboard .signal-page-header h1 { color: #172b49; }
+.signal-dashboard .signal-page-header h1 { color: #172b49; font-size: 24px; font-weight: 750; line-height: 1.25; }
 .signal-dashboard .signal-page-header > div:first-child { border-left: 4px solid var(--signal-blue); padding-left: 14px; }
 .signal-dashboard .signal-stat-card,
 .signal-dashboard .signal-metric {
@@ -61,15 +72,15 @@
 .signal-dashboard [data-tone="teal"] { --metric-color: var(--signal-teal); --metric-tint: var(--signal-teal-tint); --metric-line: #bce3dd; }
 .signal-dashboard [data-tone="violet"] { --metric-color: var(--signal-violet); --metric-tint: var(--signal-violet-tint); --metric-line: #dacbfa; }
 .signal-dashboard .signal-stat-icon { background: var(--metric-color); color: #fff; box-shadow: none; }
-.signal-dashboard .signal-stat-value { color: var(--metric-color); font-variant-numeric: tabular-nums; }
-.signal-dashboard .signal-stat-label { color: #425570; white-space: normal; }
+.signal-dashboard .signal-stat-value { color: var(--metric-color); font-size: 26px; font-weight: 750; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.signal-dashboard .signal-stat-label { color: #334b68; font-size: 13px; font-weight: 600; white-space: normal; }
 .signal-dashboard .signal-marketing-panel { padding: 0; overflow: hidden; }
 .signal-dashboard .signal-panel-heading {
   padding: 20px 24px;
   border-bottom: 1px solid #d3e1f4;
   background: #e8f0fd;
 }
-.signal-dashboard .signal-panel-heading h2 { color: #193d78; }
+.signal-dashboard .signal-panel-heading h2 { color: #193d78; font-size: 18px; font-weight: 750; }
 .signal-dashboard .signal-panel-state { margin: 20px 24px; }
 .signal-dashboard .signal-service {
   --service-color: var(--signal-blue);
@@ -85,15 +96,18 @@
 .signal-dashboard .signal-service[data-service="search"] { --service-color: var(--signal-teal); --service-tint: var(--signal-teal-tint); --service-line: #bfded7; }
 .signal-dashboard .signal-service-heading { display: flex; align-items: flex-start; gap: 12px; margin: -20px -20px 20px; padding: 18px 20px; border-bottom: 1px solid var(--service-line); border-radius: 16px 16px 0 0; background: var(--service-tint); }
 .signal-dashboard .signal-service-icon { display: grid; place-items: center; flex: 0 0 38px; width: 38px; height: 38px; border-radius: 11px; background: #fff; color: var(--service-color); border: 1px solid var(--service-line); }
-.signal-dashboard .signal-service-heading h3 { color: var(--service-color); font-size: 15px; }
-.signal-dashboard .signal-property { display: inline-flex; max-width: 100%; padding: 3px 8px; border-radius: 5px; background: #ffffffa6; color: #405570; font-size: 12px; overflow-wrap: anywhere; }
+.signal-dashboard .signal-service-heading h3 { color: var(--service-color); font-size: 17px; font-weight: 750; }
+.signal-dashboard .signal-property { display: inline-flex; max-width: 100%; padding: 3px 8px; border-radius: 5px; background: #ffffffb8; color: #334b68; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
 .signal-dashboard .signal-metric { min-width: 0; padding: 15px; border-radius: 12px; box-shadow: none; }
-.signal-dashboard .signal-metric dt { display: flex; align-items: flex-start; gap: 7px; color: #405570; font-size: 12px; line-height: 1.5; }
+.signal-dashboard .signal-metric dt { display: flex; align-items: flex-start; gap: 7px; color: #334b68; font-size: 13px; font-weight: 600; line-height: 1.5; }
 .signal-dashboard .signal-metric dt svg { flex: 0 0 15px; margin-top: 2px; color: var(--metric-color); }
-.signal-dashboard .signal-metric dd { margin-top: 9px; color: #172b49; font-size: 23px; line-height: 1.15; font-weight: 700; font-variant-numeric: tabular-nums; }
+.signal-dashboard .signal-metric dd { margin-top: 9px; color: #172b49; font-size: 26px; line-height: 1.15; font-weight: 750; font-variant-numeric: tabular-nums; }
+.signal-dashboard .signal-metric > p:first-child { font-size: 13px; font-weight: 600; color: #334b68; }
+.signal-dashboard .signal-metric > p:last-child { font-size: 25px; font-weight: 750; line-height: 1.2; }
 .signal-dashboard .signal-data-note { border-left: 3px solid var(--service-line); padding-left: 11px; line-height: 1.65; }
 .signal-dashboard .signal-bar-chart { min-width: 0; border: 1px solid var(--metric-line); border-radius: 12px; padding: 18px; background: var(--metric-tint); }
-.signal-dashboard .signal-bar-chart h4 { color: var(--metric-color); }
+.signal-dashboard .signal-bar-chart h4 { color: var(--metric-color); font-size: 15px; font-weight: 700; }
+.signal-dashboard .signal-bar-chart li > div:first-child { font-weight: 550; }
 .signal-dashboard .signal-bar-track { height: 9px; border-radius: 999px; overflow: hidden; background: #dce5ef; }
 .signal-dashboard .signal-bar-fill { height: 100%; border-radius: inherit; background: var(--metric-color); transform-origin: left center; }
 @media (prefers-reduced-motion: no-preference) {
@@ -101,16 +115,17 @@
   .signal-dashboard .signal-bar-chart[data-visible="true"] .signal-bar-fill { animation: signal-bar-enter 500ms cubic-bezier(.2,.7,.2,1) both; }
 }
 @keyframes signal-bar-enter { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-.signal-dashboard .signal-table-group h4 { display: flex; align-items: center; gap: 8px; margin-block: 20px 10px; color: #243f5e; font-size: 13px; font-weight: 650; }
+.signal-dashboard .signal-table-group h4 { display: flex; align-items: center; gap: 8px; margin-block: 20px 10px; color: #243f5e; font-size: 15px; font-weight: 700; }
 .signal-dashboard .signal-table-group h4::before { content: ""; width: 7px; height: 7px; border-radius: 2px; background: var(--service-color, #1d4ed8); }
 .signal-dashboard .signal-table-scroll { max-width: 100%; overflow-x: auto; border: 1px solid #d7e1ee; border-radius: 10px; }
-.signal-dashboard .signal-data-table { width: 100%; min-width: 520px; border-collapse: separate; border-spacing: 0; font-size: 12px; }
-.signal-dashboard .signal-data-table th { padding: 11px 14px; background: var(--service-tint, #edf4ff); color: #3a526f; font-size: 11px; font-weight: 700; white-space: nowrap; }
-.signal-dashboard .signal-data-table td { padding: 11px 14px; border-top: 1px solid #e1e8f1; color: #213b59; vertical-align: top; }
-.signal-dashboard .signal-data-table tbody tr:nth-child(even) { background: #f6f9fd; }
+.signal-dashboard .signal-data-table { width: 100%; min-width: 520px; border-collapse: separate; border-spacing: 0; font-size: 14px; }
+.signal-dashboard .signal-data-table th { padding: 12px 14px; background: var(--service-tint, #edf4ff); color: #334b68; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.signal-dashboard .signal-data-table td { padding: 12px 14px; border-top: 1px solid #d5e0ed; color: #213b59; font-weight: 500; vertical-align: top; }
+.signal-dashboard .signal-data-table tbody tr:nth-child(even) { background: #f0f5fc; }
 .signal-dashboard .signal-data-table tbody tr:hover { background: #edf4ff; }
 .signal-dashboard .signal-data-table th:not(:first-child),
 .signal-dashboard .signal-data-table td:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.signal-dashboard .signal-data-table td:not(:first-child) { font-weight: 600; }
 .signal-dashboard .signal-data-table td:first-child { width: 48%; min-width: 160px; overflow-wrap: anywhere; }
 .signal-dashboard .signal-data-table td:nth-child(2) { font-weight: 650; }
 .signal-dashboard .signal-section-business.bg-ink-800 { border-top: 3px solid #2563eb !important; }
@@ -122,6 +137,8 @@
 .signal-dashboard .signal-account-block[data-platform="INSTAGRAM"] { border-left: 3px solid #be185d; }
 .signal-dashboard .signal-account-block[data-platform="FACEBOOK"] { border-left: 3px solid #1d4ed8; }
 .signal-dashboard .signal-account-metric { background: #fff; border-color: #d9e3f0; }
+.signal-dashboard .signal-account-metric > p:first-child { color: #334b68; font-size: 13px; font-weight: 600; }
+.signal-dashboard .signal-account-metric > p:last-child { color: #172b49; font-size: 25px; font-weight: 750; line-height: 1.2; }
 .signal-dashboard .signal-status { border: 1px solid currentColor; border-color: color-mix(in srgb, currentColor 22%, transparent); font-weight: 650; }
 .signal-dashboard .signal-status[data-status="DRAFT"] { background: #edf1f6; color: #52657d; }
 .signal-dashboard .signal-status[data-status="SCHEDULED"] { background: #eaf1ff; color: #1d4ed8; }
@@ -134,7 +151,9 @@
   .signal-dashboard .signal-service { margin: 16px 12px; padding: 14px; }
   .signal-dashboard .signal-service-heading { margin: -14px -14px 16px; padding: 15px 14px; }
   .signal-dashboard .signal-metric { padding: 12px 10px; }
-  .signal-dashboard .signal-metric dd { font-size: 20px; }
+  .signal-dashboard .signal-metric dd { font-size: 23px; }
+  .signal-dashboard .signal-stat-value { font-size: 24px; }
+  .signal-dashboard .signal-account-metric > p:last-child { font-size: 23px; }
   .signal-dashboard .signal-account-block { padding: 12px; }
 }
 @media print {
