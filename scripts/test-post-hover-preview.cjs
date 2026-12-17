@@ -74,8 +74,8 @@ function fixture() {
 const hover = fixture();
 assert.equal([...hover.listeners.values()].reduce((n, set) => n + set.size, 0), 0, "Idle calendar rows add no global event listeners");
 hover.link().props.onPointerEnter(hover.pointer()); hover.render();
-hover.advance(2999); assert.equal(hover.open, false);
-hover.advance(1); assert.equal(hover.open, true, "A stationary cursor opens after exactly 3 seconds, without a click");
+hover.advance(1499); assert.equal(hover.open, false);
+hover.advance(1); assert.equal(hover.open, true, "A stationary cursor opens after exactly 1.5 seconds, without a click");
 assert.equal(hover.closeFocus, 0, "Hover preview does not steal keyboard focus");
 assert.ok(hover.all().some(n => n.props?.children === "Text integral\nInclusiv finalul."));
 assert.ok(hover.all().some(n => n.type === "img" && n.props.src === "https://media.example/post.jpg"));
@@ -87,10 +87,10 @@ hover.event("scroll", { place: "card" }); assert.equal(hover.open, true, "The pr
 hover.event("pointerdown", { place: "outside" }); assert.equal(hover.open, false);
 
 const moving = fixture();
-moving.link().props.onPointerEnter(moving.pointer()); moving.render(); moving.advance(2500);
+moving.link().props.onPointerEnter(moving.pointer()); moving.render(); moving.advance(1000);
 moving.link().props.onPointerMove(moving.pointer(false, 23, 30)); moving.render();
 moving.advance(1000); assert.equal(moving.open, false, "Moving the cursor restarts the entire delay");
-moving.advance(1999); assert.equal(moving.open, false);
+moving.advance(499); assert.equal(moving.open, false);
 moving.advance(1); assert.equal(moving.open, true);
 
 for (const cancel of ["leave", "cancel", "scroll", "click", "drag", "unmount", "control"]) {
@@ -107,7 +107,7 @@ for (const cancel of ["leave", "cancel", "scroll", "click", "drag", "unmount", "
 
 const controls = fixture(); controls.link().props.onPointerEnter(controls.pointer(true)); controls.render(); controls.advance(4000);
 assert.equal(controls.open, false, "Delete/nested action controls never start the preview");
-controls.link().props.onPointerMove(controls.pointer()); controls.render(); controls.advance(3000);
+controls.link().props.onPointerMove(controls.pointer()); controls.render(); controls.advance(1500);
 assert.equal(controls.open, true, "Leaving an action control restarts normal hover");
 
 const keyboard = fixture(); let prevented = false;
