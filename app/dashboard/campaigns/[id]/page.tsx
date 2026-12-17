@@ -6,6 +6,7 @@ import { PlatformIcon } from "@/app/components/ui/platform-icon";
 import { PlatformKey } from "@/lib/platform-meta";
 import { parseManualDraft } from "@/lib/manual-draft";
 import { DraftThumbnail } from "@/app/components/calendar/draft-thumbnail";
+import { editorialCalendarHref } from "@/lib/editorial-calendar";
 
 export const dynamic = "force-dynamic";
 
@@ -127,7 +128,7 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
             )}
           </div>
           {calendarDate && (
-            <Link href={`/dashboard/calendar?view=month&date=${calendarDate}#editorial`} className="text-sm font-medium text-signal-bright hover:underline">
+            <Link href={`${editorialCalendarHref("month", calendarDate)}#editorial`} className="text-sm font-medium text-signal-bright hover:underline">
               Deschide calendarul editorial →
             </Link>
           )}

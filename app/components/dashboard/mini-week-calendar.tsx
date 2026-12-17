@@ -1,6 +1,9 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
 import { PlatformIcon } from "@/app/components/ui/platform-icon";
 import { PlatformKey } from "@/lib/platform-meta";
+import { calendarDateKey, editorialCalendarHref, startOfCalendarWeek } from "@/lib/editorial-calendar";
 
 export interface MiniWeekPost {
   id: string;
@@ -21,35 +24,23 @@ const STATUS_DOT: Record<string, string> = {
   PARTIALLY_PUBLISHED: "bg-state-warning",
 };
 
-function dateKey(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-function startOfWeek(d: Date): Date {
-  const date = new Date(d);
-  const day = (date.getDay() + 6) % 7;
-  date.setDate(date.getDate() - day);
-  date.setHours(0, 0, 0, 0);
-  return date;
-}
-
-/**
- * Calendar mic, read-only, al saptamanii curente (Luni-Duminica) - un
- * rezumat compact langa Timeline, pentru cine vrea sa vada dintr-o privire
- * cum arata saptamana fara sa navigheze la pagina completa de Calendar.
- */
-export function MiniWeekCalendar({ posts }: { posts: MiniWeekPost[] }) {
+export function MiniWeekCalendar({ posts, editorialCalendar }: {
+  posts: MiniWeekPost[];
+  editorialCalendar: ReactNode;
+}) {
   const today = new Date();
+  const weekStart = startOfCalendarWeek(today);
+  const expanded = Boolean(editorialCalendar);
   const days = Array.from({ length: 7 }, (_, i) => {
-    const d = startOfWeek(today);
+    const d = new Date(weekStart);
     d.setDate(d.getDate() + i);
     return d;
   });
-  const todayKey = dateKey(today);
+  const todayKey = calendarDateKey(today);
 
   const postsByDay = new Map<string, MiniWeekPost[]>();
   for (const post of posts) {
-    const key = dateKey(new Date(post.scheduledAt));
+    const key = calendarDateKey(new Date(post.scheduledAt));
     const list = postsByDay.get(key) ?? [];
     list.push(post);
     postsByDay.set(key, list);
@@ -59,14 +50,21 @@ export function MiniWeekCalendar({ posts }: { posts: MiniWeekPost[] }) {
     <div className="rounded-2xl border border-ink-700 bg-ink-800 shadow-card overflow-hidden">
       <div className="flex items-center justify-between px-4 py-3 border-b border-ink-700">
         <h2 className="font-display font-semibold text-base">Săptămâna aceasta</h2>
-        <Link href="/dashboard/calendar?view=week#editorial" className="text-xs text-signal-bright hover:underline font-medium">
-          Calendar complet →
+        <Link
+          href={expanded ? "/dashboard" : editorialCalendarHref("week")}
+          scroll={false}
+          aria-expanded={expanded}
+          aria-controls="editorial"
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-signal-bright hover:bg-signal-soft focus-visible:outline-2 focus-visible:outline-signal"
+        >
+          {expanded ? "Restrânge calendarul" : "Calendar complet"}
+          <ChevronDown size={16} aria-hidden="true" className={expanded ? "rotate-180" : undefined} />
         </Link>
       </div>
 
       <div className="grid grid-cols-[repeat(7,minmax(124px,1fr))] overflow-x-auto">
         {days.map((day, i) => {
-          const key = dateKey(day);
+          const key = calendarDateKey(day);
           const isToday = key === todayKey;
           const dayPosts = postsByDay.get(key) ?? [];
 
@@ -109,6 +107,15 @@ export function MiniWeekCalendar({ posts }: { posts: MiniWeekPost[] }) {
           );
         })}
       </div>
+      <section id="editorial" hidden={!expanded} aria-labelledby="editorial-heading"
+        className="scroll-mt-20 space-y-4 border-t border-ink-700 px-4 py-5 sm:px-5 lg:scroll-mt-6">
+        {expanded && (
+          <>
+            <h2 id="editorial-heading" className="font-display text-lg font-semibold">Calendar editorial</h2>
+            {editorialCalendar}
+          </>
+        )}
+      </section>
     </div>
   );
 }

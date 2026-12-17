@@ -7,6 +7,7 @@ import { PlatformIcon } from "@/app/components/ui/platform-icon";
 import { StatusBadge } from "@/app/components/ui/status-badge";
 import { PlatformKey } from "@/lib/platform-meta";
 import { DraftThumbnail } from "./draft-thumbnail";
+import { calendarDateKey as dateKey, editorialCalendarHref, startOfCalendarWeek as startOfWeek, type CalendarViewMode } from "@/lib/editorial-calendar";
 
 export interface CalendarPost {
   id: string;
@@ -19,7 +20,6 @@ export interface CalendarPost {
   platforms: PlatformKey[];
 }
 
-export type CalendarViewMode = "month" | "week" | "day";
 
 const DAY_LABELS = ["Lu", "Ma", "Mi", "Jo", "Vi", "Sâ", "Du"];
 const DAY_LABELS_LONG = ["Luni", "Marți", "Miercuri", "Joi", "Vineri", "Sâmbătă", "Duminică"];
@@ -49,14 +49,6 @@ function buildMonthGrid(year: number, month: number): Date[] {
   return days;
 }
 
-function startOfWeek(d: Date): Date {
-  const date = new Date(d);
-  const day = (date.getDay() + 6) % 7;
-  date.setDate(date.getDate() - day);
-  date.setHours(0, 0, 0, 0);
-  return date;
-}
-
 function buildWeekGrid(anchor: Date): Date[] {
   const start = startOfWeek(anchor);
   return Array.from({ length: 7 }, (_, i) => {
@@ -64,10 +56,6 @@ function buildWeekGrid(anchor: Date): Date[] {
     d.setDate(d.getDate() + i);
     return d;
   });
-}
-
-function dateKey(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 function formatTime(d: Date): string {
@@ -109,8 +97,7 @@ export function CalendarView({
   }
 
   function navigate(mode: CalendarViewMode, date: Date) {
-    const d = dateKey(date);
-    router.push(`/dashboard/calendar?view=${mode}&date=${d}#editorial`);
+    router.push(editorialCalendarHref(mode, dateKey(date)), { scroll: false });
   }
 
   function shiftAnchor(delta: number) {
@@ -185,12 +172,13 @@ export function CalendarView({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-display text-lg font-semibold">{headerLabel}</h2>
+        <h3 className="font-display text-lg font-semibold" aria-live="polite">{headerLabel}</h3>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1 rounded-xl border border-ink-700 bg-ink-800 p-1">
             {(["month", "week", "day"] as CalendarViewMode[]).map((m) => (
               <button
                 key={m}
+                aria-pressed={viewMode === m}
                 onClick={() => navigate(m, anchor)}
                 className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                   viewMode === m ? "bg-signal text-white" : "text-mist-500 hover:bg-ink-700 hover:text-mist-100"
@@ -365,7 +353,7 @@ function CalendarGrid({ days, anchor, postsByDay, today, draggingId, dragOverDay
                   <DayCard key={post.id} post={post} draggingId={draggingId} setDraggingId={setDraggingId} />
                 ))}
                 {!week && dayPosts.length > 5 && (
-                  <Link href={`/dashboard/calendar?view=day&date=${key}#editorial`} className="text-xs text-signal-bright hover:underline">+{dayPosts.length - 5} mai multe</Link>
+                  <Link href={editorialCalendarHref("day", key)} scroll={false} className="text-xs text-signal-bright hover:underline">+{dayPosts.length - 5} mai multe</Link>
                 )}
               </div>
             </div>

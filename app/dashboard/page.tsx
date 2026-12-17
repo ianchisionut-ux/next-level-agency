@@ -1,32 +1,62 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getActiveWorkspace } from "@/lib/session";
 import { BroadcastTimeline, TimelineVariant } from "@/app/components/timeline/broadcast-timeline";
 import { StatCard, StatIconLink, StatIconClock, StatIconCheck, StatIconWarning } from "@/app/components/ui/stat-card";
 import { RecentPostsList } from "@/app/components/dashboard/recent-posts-list";
 import { MiniWeekCalendar } from "@/app/components/dashboard/mini-week-calendar";
+import { CalendarView, type CalendarPost } from "@/app/components/calendar/calendar-view";
 import { PageHeader } from "@/app/components/ui/page-header";
 import { PlatformKey } from "@/lib/platform-meta";
+import { editorialCalendarRange, isCalendarViewMode, parseCalendarDate, type CalendarViewMode } from "@/lib/editorial-calendar";
+import { parseManualDraft } from "@/lib/manual-draft";
+import { requiresReview } from "@/lib/editorial-format";
 
 export const dynamic = "force-dynamic";
 
-function startOfWeek(d: Date): Date {
-  const date = new Date(d);
-  const day = (date.getDay() + 6) % 7;
-  date.setDate(date.getDate() - day);
-  date.setHours(0, 0, 0, 0);
-  return date;
+async function loadEditorialPosts(workspaceId: string, view: CalendarViewMode, anchor: Date): Promise<CalendarPost[]> {
+  const { start, end } = editorialCalendarRange(view, anchor);
+  const posts = await prisma.post.findMany({
+    where: { workspaceId, scheduledAt: { gte: start, lt: end } },
+    select: {
+      id: true, title: true, status: true, scheduledAt: true, updatedAt: true, manualDraft: true,
+      campaignId: true, editorialApproval: true,
+      variants: { select: { platform: true, publishFormat: true, content: true, mediaUrls: true } },
+    },
+    orderBy: { scheduledAt: "asc" },
+  });
+
+  return posts.flatMap((post) => {
+    if (!post.scheduledAt) return [];
+    return [{
+      id: post.id,
+      title: post.title || post.variants[0]?.content.slice(0, 40) || "(fără titlu)",
+      status: post.status,
+      scheduledAt: post.scheduledAt.toISOString(),
+      updatedAt: post.updatedAt.toISOString(),
+      approvalLocked: post.status === "SCHEDULED" && (!!post.editorialApproval || requiresReview(post.campaignId, post.variants)),
+      previewUrl: post.status === "DRAFT" || !!post.editorialApproval
+        ? post.variants[0]?.mediaUrls[0] ?? parseManualDraft(post.manualDraft)?.mediaUrls[0]
+        : undefined,
+      platforms: post.variants.map((variant) => variant.platform as PlatformKey),
+    }];
+  });
 }
 
-export default async function DashboardPage() {
-  const workspace = await getActiveWorkspace();
-  const workspaceId = workspace!.id;
+export default async function DashboardPage({ searchParams }: {
+  searchParams: Promise<{ calendar?: string | string[]; date?: string | string[] }>;
+}) {
+  const [workspace, params] = await Promise.all([getActiveWorkspace(), searchParams]);
+  if (!workspace) redirect("/login");
+  const workspaceId = workspace.id;
+  const now = new Date();
+  const calendarView = isCalendarViewMode(params.calendar) ? params.calendar : null;
+  const calendarAnchor = parseCalendarDate(params.date) ?? now;
+  const { start: weekStart, end: weekEnd } = editorialCalendarRange("week", now);
+  const editorialPosts = calendarView ? loadEditorialPosts(workspaceId, calendarView, calendarAnchor) : null;
 
-  const weekStart = startOfWeek(new Date());
-  const weekEnd = new Date(weekStart);
-  weekEnd.setDate(weekEnd.getDate() + 7);
-
-  const [variants, recentPosts, accountsCount, weekPosts] = await Promise.all([
+  const [variants, recentPosts, accountsCount, weekPosts, fullCalendarPosts] = await Promise.all([
     // Filtram dupa "are o programare fie pe varianta, fie pe postarea
     // parinte" - PostVariant.scheduledAt e populat DOAR cand userul alege
     // manual o ora diferita per-platforma in Composer; in fluxul normal (o
@@ -51,9 +81,13 @@ export default async function DashboardPage() {
     // Postarile saptamanii curente (Luni-Duminica), pentru mini-calendarul de pe Timeline.
     prisma.post.findMany({
       where: { workspaceId, scheduledAt: { gte: weekStart, lt: weekEnd } },
-      include: { variants: true },
+      select: {
+        id: true, title: true, status: true, scheduledAt: true,
+        variants: { select: { platform: true, content: true } },
+      },
       orderBy: { scheduledAt: "asc" },
     }),
+    editorialPosts,
   ]);
 
   // Ora efectiva: override-ul per-platforma daca exista, altfel ora globala a postarii.
@@ -126,6 +160,9 @@ export default async function DashboardPage() {
       <BroadcastTimeline variants={timelineData} />
 
       <MiniWeekCalendar
+        editorialCalendar={calendarView && fullCalendarPosts && (
+          <CalendarView viewMode={calendarView} anchorDate={calendarAnchor.toISOString()} posts={fullCalendarPosts} />
+        )}
         posts={weekPosts
           .filter((p) => p.scheduledAt)
           .map((p) => ({
