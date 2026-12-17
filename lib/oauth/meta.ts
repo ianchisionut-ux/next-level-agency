@@ -7,6 +7,8 @@ export const META_OAUTH_SCOPES = [
   "instagram_basic",
   "instagram_content_publish",
   "business_management",
+  "read_insights",
+  "instagram_manage_insights",
 ] as const;
 
 export const META_ANALYTICS_SCOPES = [
@@ -46,6 +48,7 @@ export function getMetaAuthUrl(state: string) {
     state,
     scope: META_OAUTH_SCOPES.join(","),
     response_type: "code",
+    auth_type: "rerequest",
   });
   return `https://www.facebook.com/${GRAPH_VERSION}/dialog/oauth?${params}`;
 }

@@ -1,7 +1,7 @@
 // Publishing and analytics are versioned separately so a publisher update
 // does not change the existing metrics endpoints.
 const PUBLISH_BASE = "https://graph.facebook.com/v25.0";
-const GRAPH_BASE = "https://graph.facebook.com/v21.0";
+const GRAPH_BASE = "https://graph.facebook.com/v25.0";
 const PUBLISH_TIMEOUT_MS = 80_000;
 
 export interface PublishResult {
@@ -519,31 +519,33 @@ async function fetchSingleMetric(
   useTotalValue = false
 ): Promise<{ value: number } | { error: string }> {
   try {
-    const range = period === "day"
-      ? `&since=${Math.floor((Date.now() - 28 * 24 * 60 * 60 * 1000) / 1000)}` +
-        `&until=${Math.floor(Date.now() / 1000)}`
-      : "";
+    // Exclude the current incomplete UTC day; daily IG totals and Facebook's
+    // final rolling days_28 point describe the same completed reporting window.
+    const until = Math.floor(Date.now() / 86400000) * 86400;
+    const range = `&since=${until - 28 * 86400}&until=${until}`;
     const url =
       `${GRAPH_BASE}/${objectId}/insights?metric=${metric}&period=${period}` +
       (useTotalValue ? `&metric_type=total_value` : "") +
-      range +
-      `&access_token=${accessToken}`;
-    const res = await fetch(url);
+      range;
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` }, cache: "no-store", signal: AbortSignal.timeout(15000) });
     const data = await res.json().catch(() => null);
-    if (!res.ok) {
+    if (!res.ok || data?.error) {
       return { error: data?.error?.message || `HTTP ${res.status}` };
     }
     // API-ul nou (folosit de Instagram pentru metricile de tip "views") intoarce
     // rezultatul in total_value.value, nu in values[] ca formatul clasic - incercam
     // ambele forme, ca sa functioneze indiferent de care varianta raspunde Meta.
     const totalValue = data?.data?.[0]?.total_value?.value;
-    if (typeof totalValue === "number") return { value: totalValue };
+    if (typeof totalValue === "number" && Number.isFinite(totalValue) && totalValue >= 0) return { value: totalValue };
     const values = data?.data?.[0]?.values;
-    // Raspuns 200 OK dar fara valori = cel mai probabil metrica e legitim
-    // zero (cont/pagina noua, fara trafic real inca), nu o eroare reala.
-    if (!values || values.length === 0) return { value: 0 };
-    const last = values[values.length - 1]?.value;
-    return typeof last === "number" ? { value: last } : { value: 0 };
+    // Empty data is unavailable (permissions/privacy threshold/unsupported
+    // metric), not a measurement of zero. Preserve explicit numeric zero.
+    if (!Array.isArray(values) || !values.length || values.some((value: { value?: unknown }) => typeof value?.value !== "number" || !Number.isFinite(value.value) || value.value < 0)) {
+      return { error: "Meta nu a furnizat o valoare pentru acest interval." };
+    }
+    return { value: period === "day"
+      ? values.reduce((sum: number, point: { value: number }) => sum + point.value, 0)
+      : values[values.length - 1].value };
   } catch (err) {
     return { error: err instanceof Error ? err.message : "eroare de rețea" };
   }
@@ -562,8 +564,7 @@ export async function getFacebookPageOverviewStats(
   accessToken: string
 ): Promise<PageStatsSnapshot> {
   const candidates: Partial<Record<keyof Omit<PageStatsSnapshot, "failedMetrics">, string>> = {
-    views: "page_views_total",
-    follows: "page_follows",
+    views: "page_media_view",
     visits: "page_views_total",
     interactions: "page_post_engagements",
     videoViews: "page_video_views",
@@ -591,14 +592,17 @@ export async function getFacebookPageOverviewStats(
     else snapshot.failedMetrics.push(`${metric}: ${result.error}`);
   }
 
+  const overview = await getFacebookPageOverview(pageId, accessToken).catch(() => null);
+  if (overview?.followersCount != null) snapshot.follows = overview.followersCount;
+  else snapshot.failedMetrics.push("followers_count: Meta nu a furnizat numărul actual de urmăritori.");
+
   return snapshot;
 }
 
 /**
  * Echivalentul pentru Instagram Business - Views/Reach/Vizite profil/Conturi
- * atinse, pe ultimele 28 de zile. "profile_views" a fost confirmat dezactivata
- * de Meta in v22.0 - folosim "reach" ca aproximare pentru "Vizite", nu exista
- * inlocuitor 1-la-1 documentat momentan.
+ * pe ultimele 28 de zile încheiate. Un indicator neacceptat ori indisponibil
+ * rămâne null; nu înlocuim vizitele profilului cu reach.
  */
 export async function getInstagramAccountOverviewStats(
   igUserId: string,
@@ -608,7 +612,6 @@ export async function getInstagramAccountOverviewStats(
     Record<keyof Omit<PageStatsSnapshot, "failedMetrics">, { metric: string; useTotalValue: boolean }>
   > = {
     views: { metric: "views", useTotalValue: true },
-    follows: { metric: "follower_count", useTotalValue: false },
     visits: { metric: "profile_views", useTotalValue: true },
     interactions: { metric: "total_interactions", useTotalValue: true },
   };
@@ -642,9 +645,10 @@ export async function getInstagramAccountOverviewStats(
     else snapshot.failedMetrics.push(`${metric}: ${result.error}`);
   }
 
-  // follower_count din /insights poate intoarce values gol pentru intervale
-  // fara schimbari. Câmpul direct al contului este totalul curent corect.
-  const overview = await getInstagramAccountOverview(igUserId, accessToken);
+  // The Insights follower_count metric is restricted on small accounts. The
+  // direct followers_count node reports the current total, not a 28-day change.
+  const overview = await getInstagramAccountOverview(igUserId, accessToken).catch(() => null);
   if (overview?.followersCount != null) snapshot.follows = overview.followersCount;
+  else snapshot.failedMetrics.push("followers_count: Meta nu a furnizat numărul actual de urmăritori.");
   return snapshot;
 }

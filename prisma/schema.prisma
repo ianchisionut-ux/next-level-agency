@@ -170,6 +170,10 @@ model ConnectedAccount {
   accessToken    String    @db.Text
   refreshToken   String?   @db.Text
   tokenExpiresAt DateTime?
+  // Instagram Insights requires the Facebook User/System User token; publishing
+  // keeps using accessToken (the selected Page token).
+  insightsAccessToken String? @db.Text
+  insightsTokenExpiresAt DateTime?
 
   isActive    Boolean  @default(true)
   connectedAt DateTime @default(now())

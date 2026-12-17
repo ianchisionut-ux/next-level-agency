@@ -101,6 +101,7 @@ const noop = () => null;
 const dependencies = {
   "react/jsx-runtime": require("react/jsx-runtime"),
   "next/server": { NextResponse: Response },
+  "next/link": { default: noop },
   "next/navigation": { redirect() { throw Error("Unexpected redirect"); } },
   "@/lib/prisma": { prisma },
   "@/lib/session": {
@@ -124,6 +125,7 @@ const dependencies = {
   "@react-pdf/renderer": { renderToBuffer: async node => { report = node.props.data; return Buffer.from("pdf"); } },
   "@/lib/reports/monthly-report-document": { MonthlyReportDocument: noop },
   "@/lib/token-refresh": { ensureFreshToken: async account => { tokensUsed.push(account.id); return account.id; } },
+  "@/lib/meta-insights-auth": { getMetaInsightsToken: async account => { tokensUsed.push(account.id); return account.id; } },
   "@/lib/publishers/meta": {
     getFacebookInsights: async () => ({ data: [] }), getInstagramInsights: async () => ({ data: [] }),
     getPostComments: async () => ["Good"],

@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { ensureFreshToken } from "@/lib/token-refresh";
+import { getMetaInsightsToken } from "@/lib/meta-insights-auth";
 import {
   getFacebookInsights,
   getInstagramInsights,
@@ -28,7 +29,7 @@ export async function collectPageInsights(workspaceId?: string) {
 
   for (const account of accounts) {
     try {
-      const accessToken = await ensureFreshToken(account);
+      const accessToken = await getMetaInsightsToken(account);
       const stats =
         account.platform === "FACEBOOK"
           ? await getFacebookPageOverviewStats(account.externalId, accessToken)
@@ -47,6 +48,7 @@ export async function collectPageInsights(workspaceId?: string) {
         },
       });
       saved++;
+      if (stats.failedMetrics.length) errors.push(`${account.id}: ${stats.failedMetrics.join(" | ")}`);
     } catch (err) {
       errors.push(`${account.id}: ${err instanceof Error ? err.message : "eroare necunoscuta"}`);
     }
@@ -82,7 +84,7 @@ export async function collectInsights(workspaceId?: string) {
     // The global cron also checks the relationship before using account credentials.
     if (variant.account.workspaceId !== variant.post.workspaceId) continue;
     try {
-      const accessToken = await ensureFreshToken(variant.account);
+      const accessToken = await getMetaInsightsToken(variant.account);
       const metrics = await fetchMetricsForVariant(variant.platform, variant.externalPostId!, accessToken);
       if (!metrics) continue;
 
@@ -136,7 +138,7 @@ export async function collectSentiment(workspaceId?: string) {
   for (const variant of variants) {
     if (variant.account.workspaceId !== variant.post.workspaceId) continue;
     try {
-      const accessToken = await ensureFreshToken(variant.account);
+      const accessToken = await getMetaInsightsToken(variant.account);
       const comments = await getPostComments({ postId: variant.externalPostId!, accessToken });
       if (comments.length === 0) continue;
 
@@ -269,7 +271,7 @@ export async function collectAudienceDemographics(workspaceId: string) {
 
   for (const account of accounts) {
     try {
-      const accessToken = await ensureFreshToken(account);
+      const accessToken = await getMetaInsightsToken(account);
       const breakdowns = await getInstagramAudienceDemographics({
         igUserId: account.externalId,
         accessToken,

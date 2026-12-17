@@ -92,7 +92,7 @@ async function discoverAccounts(req: NextRequest, workspaceId: string, source: M
       });
     }
   }
-  return { accounts, tokenExpiresAt };
+  return { accounts, tokenExpiresAt, insightsAccessToken: accessToken };
 }
 
 function accountIdentities(accounts: MetaAccount[]) {
@@ -151,7 +151,7 @@ export async function POST(req: NextRequest) {
     }
     const source = checkedSource(body.source);
     const userId = await getOwner(workspaceId);
-    const { accounts, tokenExpiresAt } = await discoverAccounts(req, workspaceId, source, userId);
+    const { accounts, tokenExpiresAt, insightsAccessToken } = await discoverAccounts(req, workspaceId, source, userId);
     const selected = [...new Set<string>(accountKeys)].map((key) => {
       const account = accounts.get(key);
       if (!account) throw new SelectionError("Un cont selectat nu mai este disponibil prin această conectare Meta.", 422);
@@ -174,7 +174,11 @@ export async function POST(req: NextRequest) {
       }
 
       for (const { platform, externalId, name, pageToken } of selected) {
-        const credentials = { accountName: name, accessToken: encrypt(pageToken), tokenExpiresAt, isActive: true };
+        const credentials = {
+          accountName: name, accessToken: encrypt(pageToken), tokenExpiresAt, isActive: true,
+          insightsAccessToken: platform === "INSTAGRAM" ? encrypt(insightsAccessToken) : null,
+          insightsTokenExpiresAt: platform === "INSTAGRAM" ? tokenExpiresAt : null,
+        };
         await transaction.connectedAccount.upsert({
           where: { workspaceId_platform_externalId: { workspaceId, platform, externalId } },
           update: credentials,

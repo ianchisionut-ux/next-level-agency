@@ -14,6 +14,7 @@ import { PlatformIcon } from "@/app/components/ui/platform-icon";
 import { PLATFORM_META, PlatformKey } from "@/lib/platform-meta";
 import { getBusinessPerformance } from "@/lib/google-business-performance";
 import { GoogleMarketingPanel } from "@/app/components/analytics/google-marketing-panel";
+import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
@@ -69,7 +70,7 @@ export default async function AnalyticsPage() {
       where: { account: accountScope },
       include: { account: true },
       orderBy: { capturedAt: "desc" },
-      take: 50,
+      distinct: ["accountId"],
     }),
   ]);
 
@@ -500,27 +501,27 @@ export default async function AnalyticsPage() {
         />
       </div>
       <p className="text-xs text-mist-500 -mt-2">
-        Graficele grupează statisticile disponibile după data ultimei colectări pentru fiecare postare.
+        Cardurile și graficele de mai sus măsoară postările urmărite în Signal. Statisticile întregii pagini sunt afișate mai jos, separat pentru fiecare cont.
       </p>
 
       {pageStatsCards.length > 0 ? (
         <div className="rounded-2xl border border-ink-700 bg-ink-800 shadow-card p-5">
           <h2 className="font-display font-semibold text-base mb-1">Statistici pagină / cont</h2>
           <p className="text-xs text-mist-500 mb-4">
-            Vizualizări, urmăriri, vizite și interacțiuni — la nivel de pagină, ultimele 28 de zile
-            (echivalentul din Meta Business Suite).
+            Vizualizări, vizite și interacțiuni — ultimele 28 de zile încheiate. Urmăritorii reprezintă totalul actual al contului.
           </p>
           <div className="space-y-5">
             {pageStatsCards.map((snap) => {
               const meta = PLATFORM_META[snap.account.platform as PlatformKey];
               const tiles: { label: string; value: number | null }[] = [
                 { label: "Vizualizări", value: snap.views },
-                { label: "Urmăriri", value: snap.follows },
+                { label: "Urmăritori actuali", value: snap.follows },
                 { label: "Vizite", value: snap.visits },
                 { label: "Interacțiuni", value: snap.interactions },
                 { label: "Vizionări video", value: snap.videoViews },
                 { label: "Dezabonări", value: snap.unfollows },
-              ].filter((t) => t.value !== null || ["Vizualizări", "Urmăriri", "Vizite", "Interacțiuni"].includes(t.label));
+              ].filter((t) => t.value !== null || ["Vizualizări", "Urmăritori actuali", "Vizite", "Interacțiuni"].includes(t.label));
+              const permissionMissing = snap.failedMetrics.some(message => /permission|permissions|access token|access_token|OAuth|autoriz|read_insights|instagram_manage_insights/i.test(message));
               return (
                 <div key={snap.accountId}>
                   <div className="flex items-center gap-2 mb-2.5">
@@ -542,13 +543,17 @@ export default async function AnalyticsPage() {
                     ))}
                   </div>
                   {snap.failedMetrics.length > 0 && (
-                    <div className="mt-2 space-y-0.5">
-                      <p className="text-xs text-mist-700">Indisponibile momentan la Meta:</p>
-                      {snap.failedMetrics.map((m, i) => (
-                        <p key={i} className="text-xs text-mist-700 font-mono pl-2">
-                          · {m}
-                        </p>
-                      ))}
+                    <div className="mt-3 space-y-2">
+                      <p className="text-xs text-mist-500">
+                        {permissionMissing
+                          ? "Meta nu a acordat accesul necesar statisticilor acestui cont. Reconectează-l și acceptă permisiunile pentru analiză."
+                          : "Meta nu a furnizat unii indicatori pentru acest interval. Conturile mici pot avea date limitate. „—” înseamnă indisponibil, nu zero."}
+                      </p>
+                      {permissionMissing && <Link href="/api/accounts/connect/meta" className="inline-flex rounded-lg border border-signal/40 px-3 py-2 text-xs font-medium text-signal-bright hover:bg-signal-soft">Reconectează pentru statistici</Link>}
+                      <details className="text-xs text-mist-500">
+                        <summary className="cursor-pointer">Detalii de la Meta</summary>
+                        <ul className="mt-1 space-y-1 break-words font-mono">{snap.failedMetrics.map((message, index) => <li key={index}>{message}</li>)}</ul>
+                      </details>
                     </div>
                   )}
                 </div>

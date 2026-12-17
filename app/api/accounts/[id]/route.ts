@@ -27,7 +27,7 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
       where: { id },
       data: account.platform === "GOOGLE_BUSINESS"
         ? { isActive: false, accessToken: "", refreshToken: null, tokenExpiresAt: null }
-        : { isActive: false },
+        : { isActive: false, ...(account.platform === "INSTAGRAM" ? { insightsAccessToken: null, insightsTokenExpiresAt: null } : {}) },
     });
     return NextResponse.json({ success: true });
   } catch (err) {

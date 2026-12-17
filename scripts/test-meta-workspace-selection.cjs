@@ -148,6 +148,7 @@ async function checkPageDiscovery() {
   assert.equal(connected.deletedCookie, "pending");
   assert.deepEqual(writes.map(row => [row.workspaceId, row.platform, row.externalId]), [["client", "INSTAGRAM", "502"]]);
   assert.equal(writes[0].accessToken, "encrypted:client-only");
+  assert.equal(writes[0].insightsAccessToken, "encrypted:user", "Instagram Insights keeps the originating User credential separately from the publishing Page token");
 
   assert.equal((await GET(request("oauth", undefined, "agency"))).status, 403);
   oauthWorkspace = "agency";

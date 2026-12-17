@@ -166,7 +166,7 @@ export function AccountsList({
               Poți folosi același profil Meta pentru mai mulți clienți. Alege paginile și conturile care aparțin spațiului <strong className="text-mist-100">{workspaceName}</strong>.
             </p>
             <p className="mt-1 text-xs text-mist-500">
-              Pentru a folosi alt profil, alege „Conectează-te la un alt cont” pe ecranul de autorizare Facebook.
+              Pentru a folosi alt profil, alege „Conectează-te la un alt cont” pe ecranul de autorizare Facebook. La reconectare, acordă și permisiunile pentru statisticile Facebook și Instagram.
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
