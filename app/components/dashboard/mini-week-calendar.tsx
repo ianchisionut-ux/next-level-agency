@@ -86,6 +86,7 @@ export function MiniWeekCalendar({ posts, editorialCalendar }: {
                 {dayPosts.slice(0, 5).map((post) => (
                   <PostPreviewLink
                     key={post.id}
+                    tile
                     post={post.preview}
                     className="block rounded-md border border-ink-600 bg-ink-900 px-2 py-1.5 text-xs text-mist-300 hover:border-signal transition-colors"
                   >
@@ -95,7 +96,7 @@ export function MiniWeekCalendar({ posts, editorialCalendar }: {
                       <time dateTime={post.scheduledAt}>{new Date(post.scheduledAt).toLocaleTimeString("ro-RO", {
                         hour: "2-digit", minute: "2-digit", timeZone: "Europe/Bucharest",
                       })}</time>
-                      {post.platforms[0] && <PlatformIcon platform={post.platforms[0]} size={11} />}
+                      {post.platforms.map((platform, index) => <PlatformIcon key={index} platform={platform} size={11} />)}
                     </span>
                     <span className="mt-1 block truncate text-mist-100">{post.title}</span>
                   </PostPreviewLink>

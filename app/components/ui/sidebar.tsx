@@ -3,9 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { WorkspaceSwitcher, WorkspaceOption } from "@/app/components/ui/workspace-switcher";
-import { LogOut } from "lucide-react";
+import { Activity, CalendarDays, ChartNoAxesColumn, LogOut, Megaphone, Plus, Target } from "lucide-react";
 import "./sidebar.css";
 
 const NAV_GROUPS = [
@@ -14,6 +14,7 @@ const NAV_GROUPS = [
     { href: "/dashboard/compose", label: "Postare nouă", icon: ComposeIcon },
     { href: "/dashboard/campaigns", label: "Campanii", icon: CampaignIcon },
     { href: "/dashboard/analytics", label: "Analiză", icon: ChartIcon },
+    { href: "/dashboard/campaigns/paid", label: "Reclame", icon: AdsIcon },
     { href: "/dashboard/accounts", label: "Conturi conectate", icon: LinkIcon },
     { href: "/dashboard/oferte-web", label: "Oferte Web", icon: InboxIcon, superAdminOnly: true },
     { href: "/dashboard/portofoliu", label: "Portofoliu site", icon: LinkIcon, superAdminOnly: true },
@@ -42,7 +43,9 @@ export function Sidebar({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const search = useSearchParams();
+  const editorial = pathname === "/dashboard" && !!search.get("calendar");
+  const mobileRail = useRef<HTMLElement>(null);
   const [collapsed, setCollapsed] = useState(false);
   const [dragging, setDragging] = useState(false);
   const drag = useRef<{ pointerId: number; startX: number; collapsed: boolean } | null>(null);
@@ -88,16 +91,23 @@ export function Sidebar({
       else setSidebarCollapsed(!collapsed);
     }
   }
-  const showMobileBack = pathname !== "/dashboard";
   const visibleNavGroups = NAV_GROUPS.map((group) => ({
     ...group,
     items: group.items.filter((item) => !item.superAdminOnly || isSuperAdmin),
   }));
 
-  // Inchide automat drawer-ul de mobil la orice navigare intre pagini.
+  function activeSection(href: string) {
+    if (href === "/dashboard") return pathname === href || pathname.startsWith("/dashboard/posts/");
+    if (pathname === "/dashboard/campaigns/paid") return pathname === href;
+    return pathname === href || pathname.startsWith(href + "/");
+  }
   useEffect(() => {
-    setMobileOpen(false);
-  }, [pathname]);
+    const rail = mobileRail.current;
+    const current = rail?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!rail || !current || !rail.clientWidth) return;
+    rail.scrollTo({ left: current.offsetLeft - (rail.clientWidth - current.offsetWidth) / 2,
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+  }, [pathname, editorial]);
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -107,53 +117,47 @@ export function Sidebar({
 
   return (
     <>
-      {/* Bara de sus, doar pe mobil/tableta - buton de meniu + wordmark */}
-      <div className="fixed inset-x-0 top-0 z-40 flex h-14 items-center justify-between border-b border-nav-border bg-nav-bg px-3 lg:hidden">
-        <div className="flex items-center gap-1">
-          {showMobileBack && (
-            <button
-              onClick={() => router.back()}
-              aria-label="Înapoi la pagina anterioară"
-              className="inline-flex h-9 items-center gap-1 rounded-lg px-2 text-sm font-medium text-nav-text hover:bg-nav-bg-hover transition-colors"
-            >
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
-                <path d="m15 18-6-6 6-6M9 12h10" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-              Înapoi
-            </button>
-          )}
-          <button
-            onClick={() => setMobileOpen(true)}
-            aria-label="Deschide meniul"
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-nav-text hover:bg-nav-bg-hover transition-colors"
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-              <path d="M3 6h18M3 12h18M3 18h18" strokeLinecap="round" />
-            </svg>
+      <header className="signal-mobile-header fixed inset-x-0 top-0 z-40 bg-nav-bg text-nav-text lg:hidden">
+        <div className="flex h-14 items-center gap-2 px-3">
+          <Link href="/dashboard" aria-label="Signal · Timeline" className="flex h-11 shrink-0 items-center gap-1.5 font-bold tracking-tight">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/logo-mark-dark.png" alt="" className="size-8 object-contain" />Signal
+          </Link>
+          <WorkspaceSwitcher key={pathname} workspaces={workspaces} activeId={activeWorkspaceId} />
+          <button type="button" onClick={handleLogout} aria-label="Ieși din cont" title="Ieși din cont"
+            className="grid size-11 shrink-0 place-items-center rounded-xl text-nav-text-muted hover:bg-nav-bg-hover">
+            <LogOut size={18} aria-hidden="true" />
           </button>
         </div>
-        <div className="flex items-center gap-2">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/logo-mark-dark.png" alt="Next Level" className="h-9 w-9 object-contain" />
-          <span className="font-display font-semibold text-base tracking-tight text-nav-text">Signal</span>
-        </div>
-        <div className="w-1" />
-      </div>
-
-      {/* Fundal semi-transparent, doar cand drawer-ul de mobil e deschis */}
-      {mobileOpen && (
-        <div
-          onClick={() => setMobileOpen(false)}
-          className="fixed inset-0 z-40 bg-black/50 lg:hidden"
-        />
-      )}
+        <nav ref={mobileRail} aria-label="Secțiuni Signal" className="signal-mobile-rail">
+          {visibleNavGroups.flatMap(group => group.items).map(item =>
+            <Link key={item.href} href={item.href} prefetch={false} aria-current={activeSection(item.href) ? "page" : undefined}>
+              {item.label}
+            </Link>)}
+        </nav>
+      </header>
+      <footer className="signal-mobile-dock fixed inset-x-0 bottom-0 z-40 lg:hidden">
+        <nav aria-label="Acces rapid" className="mx-auto grid max-w-xl grid-cols-5 items-center">
+          {[
+            { href: "/dashboard", label: "Timeline", icon: Activity, active: activeSection("/dashboard") && !editorial },
+            { href: "/dashboard?calendar=month#editorial", label: "Calendar", icon: CalendarDays, active: editorial },
+            { href: "/dashboard/compose", label: "Postare nouă", icon: Plus, active: activeSection("/dashboard/compose") },
+            { href: "/dashboard/campaigns", label: "Campanii", icon: Megaphone, active: activeSection("/dashboard/campaigns") },
+            { href: "/dashboard/analytics", label: "Analiză", icon: ChartNoAxesColumn, active: activeSection("/dashboard/analytics") },
+          ].map(({ href, label, icon: Icon, active }) => (
+            <Link key={href} href={href} prefetch={false} aria-current={active ? "page" : undefined}
+              className={Icon === Plus ? "signal-quick-compose" : undefined}>
+              <Icon size={Icon === Plus ? 26 : 21} strokeWidth={active ? 2.35 : 1.85} aria-hidden="true" />
+              <span className={Icon === Plus ? "sr-only" : undefined}>{label}</span>
+            </Link>
+          ))}
+        </nav>
+      </footer>
 
       <aside
         data-collapsed={collapsed}
         data-dragging={dragging}
-        className={`signal-sidebar fixed inset-y-0 left-0 z-50 w-60 border-r border-nav-border bg-nav-bg flex flex-col text-nav-text transition-transform duration-200 ease-out lg:translate-x-0 ${
-          mobileOpen ? "translate-x-0" : "-translate-x-full"
-        }`}
+        className="signal-sidebar fixed inset-y-0 left-0 z-50 hidden w-60 flex-col border-r border-nav-border bg-nav-bg text-nav-text lg:flex"
       >
         <div
           role="separator"
@@ -180,15 +184,6 @@ export function Sidebar({
               <img src="/brand/logo-mark-dark.png" alt="Next Level" className="h-9 w-9 object-contain" />
               <span className="signal-sidebar-label font-display font-semibold text-lg tracking-tight text-nav-text">Signal</span>
             </div>
-            <button
-              onClick={() => setMobileOpen(false)}
-              aria-label="Închide meniul"
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-nav-text-muted hover:bg-nav-bg-hover transition-colors lg:hidden"
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-                <path d="M6 6l12 12M6 18 18 6" strokeLinecap="round" />
-              </svg>
-            </button>
           </div>
           <WorkspaceSwitcher workspaces={workspaces} activeId={activeWorkspaceId} compact={collapsed} />
         </div>
@@ -199,9 +194,7 @@ export function Sidebar({
             <div className="signal-sidebar-group-label mb-1.5 px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-nav-text-muted/60">{group.label}</div>
             <div className="signal-sidebar-nav-items space-y-1">
               {group.items.map((item) => {
-                const active = item.href === "/dashboard"
-                  ? pathname === item.href
-                  : pathname === item.href || pathname.startsWith(item.href + "/");
+                const active = activeSection(item.href);
                 const Icon = item.icon;
                 return <Link key={item.href} href={item.href} title={item.label} aria-label={item.label} aria-current={active ? "page" : undefined} className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors ${active ? "bg-nav-bg-hover text-nav-link-active font-medium" : "text-nav-text-muted hover:bg-nav-bg-hover hover:text-nav-text"}`}><Icon active={active}/><span className="signal-sidebar-label">{item.label}</span></Link>;
               })}
@@ -231,6 +224,9 @@ export function Sidebar({
   );
 }
 
+function AdsIcon({ active }: { active: boolean }) {
+  return <Target size={18} aria-hidden="true" color={active ? "#7C9CFF" : "#8A8F9C"} strokeWidth={1.8} />;
+}
 function TimelineIcon({ active }: { active: boolean }) {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={active ? "#7C9CFF" : "#8A8F9C"} strokeWidth="1.8">

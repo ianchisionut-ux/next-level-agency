@@ -3,6 +3,7 @@ import { getActiveWorkspace } from "@/lib/session";
 import { redirect } from "next/navigation";
 import { CampaignsList } from "@/app/components/campaigns/campaigns-list";
 import { PageHeader } from "@/app/components/ui/page-header";
+import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
@@ -43,6 +44,7 @@ export default async function CampaignsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Campanii"
+        actions={<Link href="/dashboard/campaigns/paid" className="inline-flex min-h-11 items-center rounded-xl border border-ink-600 bg-white px-4 font-bold text-signal hover:border-signal">Campanii plătite și AdSense →</Link>}
         description="Grupează mai multe postări sub un obiectiv comun și urmărește progresul agregat."
       />
 

@@ -2,8 +2,11 @@ import { redirect } from "next/navigation";
 import { Sidebar } from "@/app/components/ui/sidebar";
 import { getCurrentUser, getActiveWorkspace, getUserWorkspaces, isSuperAdmin } from "@/lib/session";
 import { ToastProvider } from "@/app/components/ui/toast";
+import { PostPermissions } from "@/app/components/posts/delete-post-button";
 import { prisma } from "@/lib/prisma";
 import "@/app/dashboard-design.css";
+
+export const viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#081120" };
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser();
@@ -48,9 +51,11 @@ export default async function DashboardLayout({ children }: { children: React.Re
   }
 
   if (!activeWorkspace) redirect("/login");
+  const activeRole = workspaces.find((w) => w.id === activeWorkspace.id)?.role;
 
   return (
     <ToastProvider>
+    <PostPermissions canDelete={!!activeRole && activeRole !== "VIEWER"}>
     <div className="signal-dashboard min-h-screen bg-ink-900 relative overflow-hidden print:bg-white print:overflow-visible">
       <div className="print:hidden">
         <Sidebar
@@ -64,6 +69,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <div key={activeWorkspace.id} className="signal-workspace-content w-full min-w-0 px-3 py-5 sm:px-5 sm:py-6 lg:px-6 text-mist-100 print:max-w-none print:p-0 print:text-black">{children}</div>
       </div>
     </div>
+    </PostPermissions>
     </ToastProvider>
   );
 }

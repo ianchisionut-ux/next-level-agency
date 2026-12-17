@@ -11,9 +11,10 @@ import { PageHeader } from "@/app/components/ui/page-header";
 import { StatCard, StatIconEye, StatIconCheck, StatIconCursor, StatIconPercent } from "@/app/components/ui/stat-card";
 import { StatCardChart } from "@/app/components/analytics/stat-card-chart";
 import { PlatformIcon } from "@/app/components/ui/platform-icon";
+import { PostPreviewLink } from "@/app/components/posts/post-preview-link";
 import { PLATFORM_META, PlatformKey } from "@/lib/platform-meta";
 import { getBusinessPerformance } from "@/lib/google-business-performance";
-import { GoogleMarketingPanel } from "@/app/components/analytics/google-marketing-panel";
+import { GoogleMarketingPanel, GoogleMarketingProvider, SearchConsoleKeywords } from "@/app/components/analytics/google-marketing-panel";
 import Link from "next/link";
 import { MapPin, Share2, Eye, Navigation, Phone, MousePointerClick } from "lucide-react";
 
@@ -36,7 +37,7 @@ export default async function AnalyticsPage() {
   // rulau (majoritatea) pe rand, adaugand latenta de retea de fiecare data.
   // Rulate in paralel, timpul total scade la cel al celei mai lente, nu la
   // suma tuturor.
-  const [insights, previousInsights, postsThisPeriod, postsPrevPeriod, keywords, pageSnapshots] = await Promise.all([
+  const [insights, previousInsights, postsThisPeriod, postsPrevPeriod, pageSnapshots] = await Promise.all([
     prisma.platformInsight.findMany({
       where: { ...insightScope, fetchedAt: { gte: periodStart } },
       include: { account: true },
@@ -60,11 +61,6 @@ export default async function AnalyticsPage() {
         publishedAt: { gte: previousPeriodStart, lt: periodStart },
         ...variantScope,
       },
-    }),
-    prisma.keywordSnapshot.findMany({
-      where: { workspaceId: workspace!.id },
-      orderBy: { capturedAt: "desc" },
-      take: 20,
     }),
     // Cel mai recent instantaneu per cont (Vizualizari/Urmariri/Vizite/
     // Interactiuni) - echivalentul "Prezentare generala" din Meta Business Suite.
@@ -186,7 +182,11 @@ export default async function AnalyticsPage() {
     topVariantIds.length > 0
       ? prisma.postVariant.findMany({
           where: { ...variantScope, id: { in: topVariantIds } },
-          include: { post: true },
+          select: {
+            id: true, platform: true, content: true, mediaUrls: true, publishFormat: true,
+            scheduledAt: true, publishedAt: true, account: { select: { accountName: true } },
+            post: { select: { id: true, title: true, status: true, scheduledAt: true } },
+          },
         })
       : Promise.resolve([]),
     // Toate campurile necesare pentru format + hashtag-uri intr-o singura
@@ -272,6 +272,14 @@ export default async function AnalyticsPage() {
       return {
         id,
         title: variant.post.title || variant.content.slice(0, 50) || "(fără titlu)",
+        preview: {
+          id: variant.post.id, title: variant.post.title, status: variant.post.status,
+          scheduledAt: (variant.publishedAt ?? variant.scheduledAt ?? variant.post.scheduledAt)?.toISOString() ?? null,
+          variants: [{
+            id: variant.id, platform: variant.platform, content: variant.content, mediaUrls: variant.mediaUrls,
+            publishFormat: variant.publishFormat, accountName: variant.account.accountName,
+          }],
+        },
         platform: stats.platform,
         impressions: stats.impressions,
         engagementRate: engRate,
@@ -393,6 +401,7 @@ export default async function AnalyticsPage() {
     : [];
 
   return (
+    <GoogleMarketingProvider key={workspace.id} workspaceId={workspace.id} workspaceName={workspace.name}>
     <div className="space-y-6">
       <PageHeader
         title="Analiză"
@@ -412,6 +421,8 @@ export default async function AnalyticsPage() {
         }
         actions={
           <>
+            <Link href="/dashboard/campaigns/paid" className="inline-flex min-h-11 items-center rounded-xl border border-ink-600 bg-white px-4 text-sm font-bold text-signal hover:border-signal">Campanii plătite și AdSense →</Link>
+            <a href="#cuvinte-cheie" className="inline-flex min-h-11 items-center rounded-xl border border-ink-600 bg-white px-4 text-sm font-bold text-signal hover:border-signal">Cuvinte cheie ↓</a>
             <GoalProgress
               workspaceId={workspace!.id}
               goal={workspace!.monthlyEngagementGoal ?? null}
@@ -432,7 +443,7 @@ export default async function AnalyticsPage() {
         }
       />
 
-      <GoogleMarketingPanel key={workspace.id} workspaceId={workspace.id} workspaceName={workspace.name} />
+      <GoogleMarketingPanel />
       <section className="signal-section-business rounded-2xl border border-ink-700 bg-ink-800 p-5 shadow-card">
         <h2 className="signal-section-title font-display font-semibold text-base"><MapPin size={18} className="text-signal" aria-hidden="true" />Google Business Profile</h2>
         <p className="mt-1 text-xs text-mist-500">Afișări ale profilului, cereri de indicații, clickuri pe apel și pe site · ultimele 28 de zile încheiate</p>
@@ -606,6 +617,7 @@ export default async function AnalyticsPage() {
               <h2 className="font-display font-semibold text-base">Top postări</h2>
               <p className="text-xs text-mist-500 mt-0.5">Ordonate după interacțiuni totale</p>
             </div>
+            <div className="min-w-0 overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-xs text-mist-500 uppercase tracking-wide">
@@ -622,7 +634,11 @@ export default async function AnalyticsPage() {
                 {topPosts.map((p, idx) => (
                   <tr key={p.id}>
                     <td className="px-5 py-3 font-mono text-mist-500">{String(idx + 1).padStart(2, "0")}</td>
-                    <td className="px-5 py-3 font-medium truncate max-w-xs">{p.title}</td>
+                    <td className="min-w-44 max-w-[58vw] sm:max-w-xs font-medium">
+                      <PostPreviewLink post={p.preview} className="block truncate px-2 sm:px-5 py-3 hover:text-signal focus-visible:text-signal">
+                        {p.title}
+                      </PostPreviewLink>
+                    </td>
                     <td className="px-5 py-3">
                       <div className="flex items-center gap-1.5">
                         <PlatformIcon platform={p.platform} size={14} />
@@ -643,6 +659,7 @@ export default async function AnalyticsPage() {
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
 
           {(topHashtags.length > 0 || topPosts.length > 0) && (
@@ -877,40 +894,8 @@ export default async function AnalyticsPage() {
         </>
       )}
 
-      <div className="rounded-2xl border border-ink-700 bg-ink-800 shadow-card">
-        <div className="px-5 py-4 border-b border-ink-700">
-          <h2 className="font-display font-semibold text-base">Cuvinte cheie urmărite</h2>
-          <p className="text-xs text-mist-500 mt-0.5">Din Google Search Console</p>
-        </div>
-        {keywords.length === 0 ? (
-          <p className="px-5 py-8 text-center text-sm text-mist-500">
-            Niciun cuvânt cheie urmărit încă. Conectează Google Search Console din Conturi conectate.
-          </p>
-        ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-xs text-mist-500 uppercase tracking-wide">
-                <th className="px-5 py-3 font-medium">Cuvânt cheie</th>
-                <th className="px-5 py-3 font-medium">Afișări</th>
-                <th className="px-5 py-3 font-medium">Click-uri</th>
-                <th className="px-5 py-3 font-medium">Poziție medie</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-ink-700">
-              {keywords.map((k) => (
-                <tr key={k.id}>
-                  <td className="px-5 py-3 font-medium">{k.keyword}</td>
-                  <td className="px-5 py-3 font-mono text-mist-300">{k.impressions ?? "—"}</td>
-                  <td className="px-5 py-3 font-mono text-mist-300">{k.clicks ?? "—"}</td>
-                  <td className="px-5 py-3 font-mono text-mist-300">
-                    {k.position ? k.position.toFixed(1) : "—"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      <SearchConsoleKeywords />
     </div>
+    </GoogleMarketingProvider>
   );
 }

@@ -159,3 +159,26 @@
 @media print {
   .signal-dashboard, .signal-dashboard .signal-service, .signal-dashboard .signal-stat-card { background: #fff !important; box-shadow: none !important; }
 }
+@media screen and (max-width: 639px) {
+  .signal-dashboard .signal-page-header { align-items: flex-start; padding-bottom: 12px; }
+  .signal-dashboard .signal-page-header > div, .signal-dashboard .signal-page-header > div > div { min-width: 0; max-width: 100%; }
+  .signal-dashboard .signal-page-header h1 { font-size: 21px; overflow-wrap: anywhere; }
+  .signal-dashboard .signal-page-header p { font-size: 14px; }
+  .signal-dashboard .signal-page-header > div:nth-child(2) { gap: 8px; }
+  .signal-dashboard .signal-stat-card { min-width: 0; gap: 8px; padding: 12px; }
+  .signal-dashboard .signal-stat-card .signal-stat-icon { height: 30px; width: 30px; border-radius: 9px; }
+  .signal-dashboard .signal-stat-card .signal-stat-icon svg { width: 17px; height: 17px; }
+  .signal-dashboard .signal-stat-card .flex { flex-wrap: wrap; gap: 5px; }
+  .signal-dashboard .signal-stat-card .signal-stat-label { font-size: 12px; overflow-wrap: anywhere; }
+  .signal-dashboard .signal-stat-card .signal-stat-value { font-size: 21px; overflow-wrap: anywhere; }
+  .signal-dashboard .signal-metric dd { font-size: 20px; overflow-wrap: anywhere; }
+  .signal-dashboard .signal-bar-chart { padding: 12px; }
+  .signal-dashboard .signal-workspace-content :is(input,textarea,select):not([type=checkbox],[type=radio],[type=range]) { max-width: 100%; font-size: 16px; }
+  .signal-dashboard .signal-workspace-content :is(.grid > *, .glass-card) { min-width: 0; }
+  .signal-dashboard .signal-workspace-content .glass-card.p-5 { padding: 14px; }
+  .signal-dashboard [data-timeline-plot] > div { min-width: 630px; }
+  .signal-dashboard :has(> #editorial) > div:first-child { flex-wrap: wrap; gap: 4px; padding-block: 8px; }
+  .signal-dashboard :has(> #editorial) > div.grid { scroll-snap-type: x proximity; }
+  .signal-dashboard :has(> #editorial) > div.grid > div { min-height: 150px; scroll-snap-align: start; }
+  .signal-dashboard #editorial button { min-height: 42px; min-width: 42px; }
+}

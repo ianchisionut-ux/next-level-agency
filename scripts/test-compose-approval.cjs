@@ -49,6 +49,11 @@ function fixture(campaignId = null) {
     "@/app/components/composer/platform-preview": { PlatformPreview: () => null },
     "@/app/components/composer/emoji-picker": { EmojiPicker: () => null },
     "@/app/components/composer/dictation-button": { DictationButton: () => null },
+    "@/app/components/composer/media-uploader": load("app/components/composer/media-uploader.tsx", {
+      "react/jsx-runtime": require("react/jsx-runtime"),
+      "lucide-react": { CloudUpload: () => null, LoaderCircle: () => null },
+      react: { useRef: current => ({ current }), useState: initial => [initial, () => {}], useId: () => "media" },
+    }),
     "@vercel/blob/client": { upload: async name => ({ url: "https://example.test/" + name }) },
   }, async (url, opts) => {
     requests.push([url, JSON.parse(opts.body)]);

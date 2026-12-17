@@ -22,7 +22,7 @@ const oauth = load("lib/google-marketing-oauth.ts", { "node:crypto": crypto, "@/
 const rows = new Map();
 let activeWorkspace = "daily", role = "OWNER";
 let refreshGate = null;
-let reportGate = null, ga4Disabled = false;
+let reportGate = null, ga4Disabled = false, searchError = null;
 const fetches = [];
 const matches = (row, where) => row && Object.entries(where).every(([key, value]) => {
   if (value && typeof value === "object" && "gt" in value) return row[key] > value.gt;
@@ -75,6 +75,7 @@ global.fetch = async (target, options) => {
     return Response.json({ rows: [{ dimensionValues: [{ value: "/client-page" }], metricValues: [{ value: "10" }, { value: "20" }, { value: "30" }, { value: "2" }] }], metadata: { timeZone: "Europe/Bucharest" } });
   }
   if (url.pathname === "/webmasters/v3/sites") return Response.json({ siteEntry: [{ siteUrl: "sc-domain:dailym.example", permissionLevel: "siteOwner" }, { siteUrl: "https://agency.example/", permissionLevel: "siteFullUser" }] });
+  if (searchError) return Response.json({ error: { errors: [{ reason: searchError }] } }, { status: 403 });
   return Response.json({ rows: [{ keys: ["client query"], clicks: 4, impressions: 40, ctr: 0.1, position: 3 }] });
 };
 function deferred() { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; }
@@ -96,9 +97,43 @@ function deferred() { let resolve; const promise = new Promise(done => { resolve
   const daily = await dailyReport.json();
   assert.equal(dailyReport.status, 200); assert.equal(dailyReport.headers.get("cache-control"), "private, no-store");
   assert.equal(daily.workspaceId, "daily"); assert.equal(daily.ga4.data.keyEvents, 2);
+  assert.deepEqual(daily.searchConsole.data.topQueries, [{ key: "client query", clicks: 4, impressions: 40, ctr: 0.1, position: 3 }]);
+  const searchRequests = fetches.filter(f => f.url.endsWith("/searchAnalytics/query")).map(f => JSON.parse(f.body));
+  assert.equal(searchRequests.length, 3, "One request each for totals, keywords and pages");
+  assert.deepEqual(searchRequests.filter(r => r.dimensions?.[0] === "query").map(r => r.rowLimit), [100]);
+  assert.equal(searchRequests.find(r => r.dimensions?.[0] === "page").rowLimit, 10);
+  assert.ok(searchRequests.every(r => r.dataState === "final" && r.type === "web"));
   assert.ok(fetches.filter(f => f.authorization).every(f => f.authorization === "Bearer daily"));
   assert.ok(fetches.every(f => !f.url.includes("properties/222") && !f.url.includes(encodeURIComponent("https://agency.example/"))));
   assert.ok(!JSON.stringify(daily).includes("refresh-"), "No credentials reach report JSON");
+  fetches.length = 0;
+  for (const days of [7, 28, 90]) {
+    const request = req();
+    request.nextUrl.searchParams.set("days", String(days));
+    const report = await (await reports.GET(request)).json();
+    const { startDate, endDate } = report.searchConsole.data;
+    assert.equal((Date.parse(endDate) - Date.parse(startDate)) / 86400000 + 1, days);
+    const analyticsRequest = fetches.find(f => f.url.endsWith(":runReport"));
+    assert.equal(JSON.parse(analyticsRequest.body).dateRanges[0].startDate, days + "daysAgo");
+    fetches.length = 0;
+  }
+  const invalid = req();
+  invalid.nextUrl.searchParams.set("days", "999");
+  assert.equal((await reports.GET(invalid)).status, 400);
+  assert.equal(fetches.length, 0, "Invalid date ranges are not forwarded to Google");
+  for (const [reason, code] of [["userRateLimitExceeded", "RATE_LIMITED"], ["forbidden", "ACCESS_DENIED"]]) {
+    searchError = reason;
+    const report = await (await reports.GET(req())).json();
+    assert.equal(report.searchConsole.code, code);
+    assert.equal(report.ga4.status, "ready");
+  }
+  searchError = null;
+  rows.get("daily").searchConsoleSiteUrl = null;
+  fetches.length = 0;
+  const unselected = await (await reports.GET(req())).json();
+  assert.equal(unselected.searchConsole.status, "not_selected");
+  assert.ok(!fetches.some(f => f.url.endsWith("/searchAnalytics/query")));
+  rows.get("daily").searchConsoleSiteUrl = "sc-domain:dailym.example";
   fetches.length = 0;
   activeWorkspace = "agency";
   assert.equal((await reports.GET(req("daily"))).status, 403, "Stale Daily tab cannot read after switching active workspace");

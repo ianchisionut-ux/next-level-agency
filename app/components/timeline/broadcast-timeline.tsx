@@ -1,11 +1,9 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { useRouter } from "next/navigation";
+import { useMemo } from "react";
+import { PostPreviewLink } from "@/app/components/posts/post-preview-link";
 import { PlatformIcon } from "@/app/components/ui/platform-icon";
 import { PLATFORM_META, PlatformKey } from "@/lib/platform-meta";
-import { useToast } from "@/app/components/ui/toast";
 
 export interface TimelineVariant {
   id: string;
@@ -15,6 +13,8 @@ export interface TimelineVariant {
   status: string;
   scheduledAt: string | null; // ISO
   content: string;
+  publishFormat?: string;
+  mediaUrls?: string[];
 }
 
 interface Props {
@@ -58,51 +58,7 @@ function layoutMarkers(items: TimelineVariant[]) {
   return result;
 }
 
-function positionPopover(anchor: { left: number; right: number; top: number; bottom: number }, width: number, height: number, viewportWidth: number, viewportHeight: number) {
-  const gutter = 12;
-  const gap = 10;
-  if (anchor.right <= 0 || anchor.left >= viewportWidth || anchor.bottom <= 0 || anchor.top >= viewportHeight) return null;
-  const left = Math.max(gutter, Math.min((anchor.left + anchor.right - width) / 2, viewportWidth - width - gutter));
-  const below = viewportHeight - anchor.bottom - gutter - gap;
-  const above = anchor.top - gutter - gap;
-  const preferredTop = below >= height || below >= above ? anchor.bottom + gap : anchor.top - height - gap;
-  return { left, top: Math.max(gutter, Math.min(preferredTop, viewportHeight - height - gutter)) };
-}
-
 export function BroadcastTimeline({ variants }: Props) {
-  const router = useRouter();
-  const toast = useToast();
-  const [selected, setSelected] = useState<string | null>(null);
-  const [deletingPostId, setDeletingPostId] = useState<string | null>(null);
-  const [deleteError, setDeleteError] = useState<{ postId: string; message: string } | null>(null);
-  const opener = useRef<HTMLButtonElement | null>(null);
-  const deletionInFlight = useRef<string | null>(null);
-  const selectedItem = variants.find(item => item.id === selected) ?? null;
-
-  async function deletePost(postId: string) {
-    if (deletionInFlight.current) return;
-    if (!confirm("Sigur vrei să ștergi această postare din NextLevel? Dacă este deja publicată, va rămâne pe rețeaua socială.")) return;
-
-    deletionInFlight.current = postId;
-    setDeleteError(null);
-    setDeletingPostId(postId);
-    try {
-      const response = await fetch(`/api/posts/${encodeURIComponent(postId)}`, { method: "DELETE" });
-      const data = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(data?.error || "Postarea nu a putut fi ștearsă");
-      setSelected(current => variants.find(item => item.id === current)?.postId === postId ? null : current);
-      toast.success("Postarea a fost ștearsă din Timeline.");
-      router.refresh();
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Postarea nu a putut fi ștearsă";
-      setDeleteError({ postId, message });
-      toast.error(message);
-    } finally {
-      deletionInFlight.current = null;
-      setDeletingPostId(null);
-    }
-  }
-
   const days = useMemo(() => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -167,7 +123,6 @@ export function BroadcastTimeline({ variants }: Props) {
                       const marker = markerLayout.get(item.id)!;
                       const time = date.toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" });
                       const meta = PLATFORM_META[item.platform];
-                      const expanded = selected === item.id;
                       const markerId = `timeline-marker-${item.id}`;
 
                       return (
@@ -176,30 +131,24 @@ export function BroadcastTimeline({ variants }: Props) {
                           className="pointer-events-none col-start-1 row-start-1 flex min-w-0 flex-col items-center self-start"
                           style={{ marginTop: marker.top, width: `${100 / marker.lanes}%`, marginLeft: `${100 * marker.lane / marker.lanes}%` }}
                         >
-                          <button
-                            id={markerId}
-                            type="button"
-                            aria-label={`${meta.label}, ${time}${item.content ? `: ${item.content.slice(0, 80)}` : ""}`}
-                            aria-haspopup="dialog"
-                            aria-expanded={expanded}
-                            aria-controls={expanded ? `timeline-post-dialog-${item.id}` : undefined}
-                            className="pointer-events-auto grid h-6 w-full max-w-6 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-signal"
-                            onClick={(event) => {
-                              opener.current = event.currentTarget;
-                              setDeleteError(null);
-                              setSelected(current => current === item.id ? null : item.id);
+                          <PostPreviewLink
+                            marker={{ id: markerId, label: `${meta.label}, ${time}${item.content ? `: ${item.content.slice(0, 80)}` : ""}` }}
+                            post={{
+                              id: item.postId, title: null, status: item.postStatus, scheduledAt: item.scheduledAt,
+                              variants: [{ id: item.id, platform: item.platform, publishFormat: item.publishFormat ?? "POST",
+                                content: item.content, mediaUrls: item.mediaUrls ?? [], accountName: "" }],
                             }}
+                            className="group pointer-events-auto grid h-6 w-full max-w-6 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-signal"
                           >
                             <span
-                              className="h-3 w-3 rounded-full ring-2 ring-ink-800 transition-transform"
+                              className="h-3 w-3 rounded-full ring-2 ring-ink-800 transition-transform group-aria-expanded:scale-150"
                               style={{
                                 background: meta.color,
-                                transform: expanded ? "scale(1.5)" : "scale(1)",
                                 opacity: item.status === "FAILED" ? 0.5 : 1,
                                 maxWidth: "100%",
                               }}
                             />
-                          </button>
+                          </PostPreviewLink>
                         </div>
                       );
                     })}
@@ -210,127 +159,7 @@ export function BroadcastTimeline({ variants }: Props) {
           </div>
         </div>
       )}
-      {selectedItem && (
-        <TimelinePostModal
-          key={selectedItem.id}
-          item={selectedItem}
-          opener={opener.current}
-          onClose={() => setSelected(null)}
-          onDelete={() => deletePost(selectedItem.postId)}
-          deleting={deletingPostId === selectedItem.postId}
-          deleteDisabled={deletingPostId !== null}
-          error={deleteError?.postId === selectedItem.postId ? deleteError.message : null}
-        />
-      )}
     </div>
-  );
-}
-
-function TimelinePostModal({ item, opener, onClose, onDelete, deleting, deleteDisabled, error }: {
-  item: TimelineVariant;
-  opener: HTMLButtonElement | null;
-  onClose: () => void;
-  onDelete: () => void;
-  deleting: boolean;
-  deleteDisabled: boolean;
-  error: string | null;
-}) {
-  const card = useRef<HTMLDivElement>(null);
-  const close = useRef(onClose);
-  close.current = onClose;
-  const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
-  const titleId = `timeline-post-title-${item.id}`;
-  const meta = PLATFORM_META[item.platform];
-
-  useLayoutEffect(() => {
-    if (!opener || !card.current) return;
-    let frame = 0;
-    let disposed = false;
-    const plotElement = opener.closest("[data-timeline-plot]");
-    const update = () => {
-      if (disposed) return;
-      frame = 0;
-      if (!opener.isConnected || !card.current) { close.current(); return; }
-      const anchor = opener.getBoundingClientRect();
-      const plot = plotElement?.getBoundingClientRect();
-      if (plot && (anchor.right <= plot.left || anchor.left >= plot.right || anchor.bottom <= plot.top || anchor.top >= plot.bottom)) { close.current(); return; }
-      const bounds = card.current.getBoundingClientRect();
-      const next = positionPopover(anchor, bounds.width, bounds.height, window.innerWidth, window.innerHeight);
-      if (!next) { close.current(); return; }
-      setPosition(current => current?.left === next.left && current.top === next.top ? current : next);
-    };
-    const schedule = () => { if (!disposed && !frame) frame = requestAnimationFrame(update); };
-    update();
-    window.addEventListener("resize", schedule);
-    window.addEventListener("scroll", schedule, true);
-    const observer = new ResizeObserver(schedule);
-    observer.observe(card.current);
-    if (plotElement) observer.observe(plotElement);
-    return () => {
-      disposed = true;
-      if (frame) cancelAnimationFrame(frame);
-      observer.disconnect();
-      window.removeEventListener("resize", schedule);
-      window.removeEventListener("scroll", schedule, true);
-    };
-  }, [opener]);
-
-  useEffect(() => {
-    card.current?.querySelector<HTMLButtonElement>("[data-popover-close]")?.focus({ preventScroll: true });
-    const outside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !card.current?.contains(event.target) && !opener?.contains(event.target)) close.current();
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") { event.preventDefault(); close.current(); }
-    };
-    document.addEventListener("pointerdown", outside);
-    document.addEventListener("keydown", escape);
-    return () => {
-      document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("keydown", escape);
-      if (opener?.isConnected) opener.focus({ preventScroll: true });
-    };
-  }, [opener]);
-
-  return createPortal(
-    <div className="signal-dashboard contents">
-    <div
-      ref={card}
-      id={`timeline-post-dialog-${item.id}`}
-      role="dialog"
-      aria-labelledby={titleId}
-      aria-modal="false"
-      style={{ left: position?.left ?? 0, top: position?.top ?? 0, visibility: position ? "visible" : "hidden" }}
-      className="fixed z-[110] flex max-h-[min(420px,calc(100dvh_-_24px))] w-80 max-w-[calc(100vw_-_24px)] flex-col overflow-hidden rounded-xl border border-ink-600 bg-ink-800 text-mist-100 shadow-floating"
-    >
-        <header className="flex shrink-0 items-start justify-between gap-3 border-b border-ink-700 px-3 py-2.5">
-          <div className="min-w-0">
-            <h2 id={titleId} className="flex items-center gap-1.5 text-sm font-semibold">
-              <PlatformIcon platform={item.platform} size={14} />
-              {meta.label}
-            </h2>
-            {item.scheduledAt && (
-              <time dateTime={item.scheduledAt} className="mt-1 block text-xs text-mist-500">
-                {new Date(item.scheduledAt).toLocaleString("ro-RO", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Bucharest" })}
-              </time>
-            )}
-          </div>
-          <button data-popover-close type="button" onClick={onClose} aria-label="Închide detaliile postării"
-            className="grid size-7 shrink-0 place-items-center rounded-lg text-sm text-mist-500 hover:bg-ink-700 hover:text-mist-100 focus-visible:outline-2 focus-visible:outline-signal">✕</button>
-        </header>
-        <div className="min-h-0 overflow-y-auto overscroll-contain px-3 py-3">
-          <p className="whitespace-pre-wrap text-sm leading-5 text-mist-100 [overflow-wrap:anywhere]">{item.content || "Postarea nu conține text."}</p>
-          {error && <p role="alert" className="mt-3 rounded-lg border border-state-error/30 bg-state-error/10 p-2 text-xs text-state-error">{error}</p>}
-        </div>
-        <footer className="shrink-0 border-t border-ink-700 px-3 py-2.5">
-          <button type="button" disabled={deleteDisabled} onClick={onDelete}
-            className="w-full rounded-lg border border-state-error/30 px-3 py-1.5 text-xs font-medium text-state-error hover:bg-state-error/10 disabled:cursor-wait disabled:opacity-50">
-            {deleting ? "Se șterge…" : deleteDisabled ? "Ștergere în curs…" : "Șterge postarea"}
-          </button>
-        </footer>
-    </div>
-    </div>,
-    document.body,
   );
 }
 

@@ -1,12 +1,10 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { PlatformIcon } from "@/app/components/ui/platform-icon";
 import { StatusBadge } from "@/app/components/ui/status-badge";
 import { PlatformKey } from "@/lib/platform-meta";
-import { useToast } from "@/app/components/ui/toast";
+import { DeletePostButton } from "@/app/components/posts/delete-post-button";
 import { PostPreviewLink, type PostPreviewData } from "@/app/components/posts/post-preview-link";
 
 export type RecentPost = PostPreviewData;
@@ -18,32 +16,7 @@ export function RecentPostsList({
   posts: RecentPost[];
   accountsCount: number;
 }) {
-  const router = useRouter();
-  const toast = useToast();
-  const [items, setItems] = useState(posts);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-
-  async function handleDelete(e: React.MouseEvent, postId: string) {
-    e.preventDefault();
-    e.stopPropagation();
-    if (!confirm("Sigur vrei să ștergi această postare din NextLevel? Dacă este deja publicată, va rămâne pe rețeaua socială.")) return;
-
-    setDeletingId(postId);
-    try {
-      const res = await fetch(`/api/posts/${postId}`, { method: "DELETE" });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Eroare la ștergere");
-      setItems((prev) => prev.filter((p) => p.id !== postId));
-      toast.success("Postarea a fost ștearsă.");
-      router.refresh();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Eroare la ștergere");
-    } finally {
-      setDeletingId(null);
-    }
-  }
-
-  if (items.length === 0) {
+  if (posts.length === 0) {
     return (
       <div className="px-5 py-10 text-center">
         {accountsCount === 0 ? (
@@ -75,17 +48,17 @@ export function RecentPostsList({
 
   return (
     <>
-      {items.map((post) => {
+      {posts.map((post) => {
         return (
           <div
             key={post.id}
-            className="flex items-center justify-between gap-3 px-4 hover:bg-ink-900/50 transition-colors group"
+            className="flex items-center justify-between gap-3 px-3 sm:px-4 hover:bg-ink-900/50 transition-colors group"
           >
             <PostPreviewLink post={post} className="min-w-0 flex-1 py-3">
               <p className="text-sm font-medium truncate">
                 {post.title || post.variants[0]?.content.slice(0, 60) || "(fără conținut)"}
               </p>
-              <div className="flex items-center gap-2 mt-1">
+              <div className="mt-1 flex flex-wrap items-center gap-2">
                 {post.variants.map((v) => (
                   <PlatformIcon key={v.id} platform={v.platform as PlatformKey} size={13} />
                 ))}
@@ -94,32 +67,23 @@ export function RecentPostsList({
                     ? new Date(post.scheduledAt).toLocaleDateString("ro-RO", {
                         day: "numeric",
                         month: "short",
+                        timeZone: "Europe/Bucharest",
                         hour: "2-digit",
                         minute: "2-digit",
                       })
                     : "fără programare"}
                 </span>
+                <span className="sm:hidden"><StatusBadge status={post.status} /></span>
               </div>
             </PostPreviewLink>
 
-            <div className="flex items-center gap-3 shrink-0">
+            <div className="hidden sm:flex items-center gap-3 shrink-0">
               <StatusBadge status={post.status} />
 
-              <button
-                type="button"
-                onClick={(e) => handleDelete(e, post.id)}
-                disabled={deletingId === post.id}
-                aria-label="Șterge"
-                className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 rounded-lg p-1.5 text-mist-500 hover:text-state-error hover:bg-ink-700 transition disabled:opacity-50"
-              >
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-                  <path
-                    d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </button>
+              {post.status !== "PUBLISHING" && (
+                <DeletePostButton postId={post.id} mode="icon"
+                  title={post.title || post.variants[0]?.content.slice(0, 60) || "Postare fără titlu"} />
+              )}
             </div>
           </div>
         );

@@ -13,6 +13,10 @@ import { exchangeMetaCode, getLongLivedToken } from "@/lib/oauth/meta";
 export const maxDuration = 60;
 
 export async function GET(req: NextRequest) {
+  if (req.nextUrl.searchParams.get("state")?.startsWith("paid.")) {
+    const { handlePaidCallback } = await import("@/lib/paid-media/oauth");
+    return handlePaidCallback(req, "meta");
+  }
   const target = new URL("/dashboard/accounts", req.url);
   const stateContext = readMetaOAuthStateCookie(req.cookies.get(META_OAUTH_STATE_COOKIE)?.value);
   const state = req.nextUrl.searchParams.get("state");

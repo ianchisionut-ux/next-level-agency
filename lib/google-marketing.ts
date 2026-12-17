@@ -53,13 +53,16 @@ async function googleJson<T>(service: GoogleMarketingService, url: string, acces
   } catch { throw new GoogleMarketingError("UNAVAILABLE", "Datele Google nu sunt disponibile momentan. Încearcă din nou.", 502, service); }
   const data = await response.json().catch(() => null);
   if (!response.ok) {
-    const reasons = Array.isArray(data?.error?.details) ? data.error.details.map((detail: { reason?: string }) => detail.reason) : [];
-    if (reasons.includes("SERVICE_DISABLED") || reasons.includes("API_DISABLED") || data?.error?.errors?.some((detail: { reason?: string }) => detail.reason === "accessNotConfigured")) {
+    const reasons = [data?.error?.details, data?.error?.errors]
+      .flatMap(items => Array.isArray(items) ? items.map(item => item?.reason) : []);
+    if (reasons.includes("SERVICE_DISABLED") || reasons.includes("API_DISABLED") || reasons.includes("accessNotConfigured")) {
       throw new GoogleMarketingError("API_DISABLED", "API-ul Google necesar este dezactivat în proiectul aplicației. Activează-l, apoi reîncearcă după câteva minute.", 422, service);
     }
     if (response.status === 401) throw new GoogleMarketingError("TOKEN_EXPIRED", "Permisiunea Google a expirat. Reconectează Google pentru acest client.", 401, service);
+    if (response.status === 429 || reasons.some(reason => ["rateLimitExceeded", "userRateLimitExceeded", "quotaExceeded", "RATE_LIMIT_EXCEEDED"].includes(reason))) {
+      throw new GoogleMarketingError("RATE_LIMITED", "Google a limitat temporar solicitările. Încearcă din nou mai târziu.", 429, service);
+    }
     if (response.status === 403) throw new GoogleMarketingError("ACCESS_DENIED", "Contul Google nu are acces la această proprietate sau lipsesc permisiunile de citire. Verifică accesul și reconectează.", 403, service);
-    if (response.status === 429) throw new GoogleMarketingError("RATE_LIMITED", "Google a limitat temporar solicitările. Reîncearcă în câteva minute.", 429, service);
     throw new GoogleMarketingError("UNAVAILABLE", "Raportul Google nu a putut fi încărcat. Verifică proprietatea selectată și încearcă din nou.", 502, service);
   }
   if (!data || typeof data !== "object") throw new GoogleMarketingError("UNAVAILABLE", "Google a trimis un răspuns incomplet. Încearcă din nou.", 502, service);
@@ -96,16 +99,16 @@ export async function listGoogleSearchConsoleSites(accessToken: string): Promise
 type GA4Response = { rows?: { dimensionValues?: { value?: string }[]; metricValues?: { value?: string }[] }[]; metadata?: { timeZone?: string; subjectToThresholding?: boolean; dataLossFromOtherRow?: boolean } };
 const metricNames = ["totalUsers", "sessions", "screenPageViews", "keyEvents"] as const;
 const number = (value: unknown) => typeof value === "number" && Number.isFinite(value) ? value : typeof value === "string" && Number.isFinite(Number(value)) ? Number(value) : 0;
-export async function googleAnalyticsReport(accessToken: string, property: string) {
+export async function googleAnalyticsReport(accessToken: string, property: string, days = 28) {
   if (!/^properties\/[0-9]+$/.test(property)) throw new GoogleMarketingError("INVALID_SELECTION", "Alege o proprietate GA4 validă.");
   const url = `https://analyticsdata.googleapis.com/v1beta/${property}:runReport`;
-  const dateRanges = [{ startDate: "28daysAgo", endDate: "yesterday" }];
+  const dateRanges = [{ startDate: `${days}daysAgo`, endDate: "yesterday" }];
   const [total, pages] = await Promise.all([
     googleJson<GA4Response>("analyticsdata.googleapis.com", url, accessToken, { dateRanges, metrics: metricNames.map(name => ({ name })), limit: "1" }),
     googleJson<GA4Response>("analyticsdata.googleapis.com", url, accessToken, { dateRanges, dimensions: [{ name: "pagePathPlusQueryString" }], metrics: [{ name: "screenPageViews" }, { name: "totalUsers" }], orderBys: [{ metric: { metricName: "screenPageViews" }, desc: true }], limit: "10" }),
   ]);
   const values = total.rows?.[0]?.metricValues ?? [];
-  return { propertyId: property, period: "Ultimele 28 de zile încheiate", timeZone: total.metadata?.timeZone ?? null,
+  return { propertyId: property, period: `Ultimele ${days}${days >= 20 ? " de" : ""} zile încheiate`, timeZone: total.metadata?.timeZone ?? null,
     noData: !total.rows?.length,
     users: number(values[0]?.value), sessions: number(values[1]?.value), pageViews: number(values[2]?.value), keyEvents: number(values[3]?.value),
     thresholding: Boolean(total.metadata?.subjectToThresholding),
@@ -113,27 +116,30 @@ export async function googleAnalyticsReport(accessToken: string, property: strin
   };
 }
 type SearchRow = { keys?: string[]; clicks?: number; impressions?: number; ctr?: number; position?: number };
-export function searchConsolePeriod(now = new Date()) {
+export function searchConsolePeriod(now = new Date(), days = 28) {
   // Search Console dates use Pacific time, independent of the client's GA4 time zone.
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
   const get = (name: string) => parts.find(part => part.type === name)!.value;
   const today = new Date(`${get("year")}-${get("month")}-${get("day")}T12:00:00Z`);
-  const end = new Date(today.getTime() - 86400000), start = new Date(today.getTime() - 28 * 86400000);
+  const end = new Date(today.getTime() - 86400000), start = new Date(today.getTime() - days * 86400000);
   return { startDate: start.toISOString().slice(0, 10), endDate: end.toISOString().slice(0, 10) };
 }
-export async function googleSearchConsoleReport(accessToken: string, siteUrl: string) {
-  const period = searchConsolePeriod();
+export async function googleSearchConsoleReport(accessToken: string, siteUrl: string, days = 28) {
+  const period = searchConsolePeriod(new Date(), days);
   const url = `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(siteUrl)}/searchAnalytics/query`;
-  const query = (dimensions?: string[]) => googleJson<{ rows?: SearchRow[] }>("searchconsole.googleapis.com", url, accessToken, { ...period, type: "web", dataState: "final", ...(dimensions ? { dimensions, rowLimit: 10 } : {}) });
-  const [total, queries, pages] = await Promise.all([query(), query(["query"]), query(["page"])]);
+  const query = (dimension?: "query" | "page") => googleJson<{ rows?: SearchRow[] }>("searchconsole.googleapis.com", url, accessToken, {
+    ...period, type: "web", dataState: "final",
+    ...(dimension ? { dimensions: [dimension], rowLimit: dimension === "query" ? 100 : 10 } : {}),
+  });
+  const [total, queries, pages] = await Promise.all([query(), query("query"), query("page")]);
   const row = total.rows?.[0];
   const map = (r: SearchRow) => ({ key: r.keys?.[0] ?? "", clicks: number(r.clicks), impressions: number(r.impressions), ctr: number(r.ctr), position: number(r.position) });
   return { siteUrl, ...period, timeZone: "America/Los_Angeles", noData: !row,
     clicks: number(row?.clicks), impressions: number(row?.impressions), ctr: number(row?.ctr), position: row ? number(row.position) : null,
-    topQueries: (queries.rows ?? []).map(map), topPages: (pages.rows ?? []).map(map),
+    topQueries: (queries.rows ?? []).map(map).filter(r => r.key.trim()), topPages: (pages.rows ?? []).map(map),
   };
 }
-export async function googleMarketingReports(connection: WorkspaceGoogleMarketingConnection) {
+export async function googleMarketingReports(connection: WorkspaceGoogleMarketingConnection, days = 28) {
   const accessToken = await googleMarketingAccessToken(connection);
   const section = async <T>(selected: string | null, read: (id: string) => Promise<T>) => {
     if (!selected) return { status: "not_selected" as const };
@@ -141,8 +147,8 @@ export async function googleMarketingReports(connection: WorkspaceGoogleMarketin
     catch (error) { return { status: "error" as const, ...googleMarketingPublicError(error) }; }
   };
   const [ga4, searchConsole] = await Promise.all([
-    section(connection.ga4PropertyId, property => googleAnalyticsReport(accessToken, property)),
-    section(connection.searchConsoleSiteUrl, site => googleSearchConsoleReport(accessToken, site)),
+    section(connection.ga4PropertyId, property => googleAnalyticsReport(accessToken, property, days)),
+    section(connection.searchConsoleSiteUrl, site => googleSearchConsoleReport(accessToken, site, days)),
   ]);
   return { ga4, searchConsole };
 }

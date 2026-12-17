@@ -6,6 +6,10 @@ import { exchangeGoogleMarketingCode, GoogleMarketingError, googleMarketingNonce
 
 export const maxDuration = 60;
 export async function GET(req: NextRequest) {
+  if (req.nextUrl.searchParams.get("state")?.startsWith("paid.")) {
+    const { handlePaidCallback } = await import("@/lib/paid-media/oauth");
+    return handlePaidCallback(req, "google");
+  }
   const state = readGoogleMarketingState(req.cookies.get(GOOGLE_MARKETING_STATE_COOKIE)?.value, req.nextUrl.searchParams.get("state"));
   const target = new URL("/dashboard/accounts", state?.redirectUri ?? req.url);
   let success = false;

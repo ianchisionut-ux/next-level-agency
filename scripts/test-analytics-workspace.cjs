@@ -56,7 +56,7 @@ const agencyAccount = account("Next Level", "agency");
 const wrongAccount = account("disconnected-wrong-client", "client", false);
 const accounts = [clientAccount, agencyAccount, wrongAccount];
 const variant = (id, workspaceId, account) => ({
-  id, post: { workspaceId, title: id }, account, accountId: account.id, platform: "FACEBOOK",
+  id, post: { id: "parent-" + id, workspaceId, title: id, status: "PUBLISHED" }, account, accountId: account.id, platform: "FACEBOOK", publishFormat: "POST",
   status: "PUBLISHED", publishedAt: now, externalPostId: id, content: id, hashtags: [], mediaUrls: [], contentTags: [],
 });
 const variants = [
@@ -100,6 +100,7 @@ const prisma = {
 const noop = () => null;
 const dependencies = {
   "react/jsx-runtime": require("react/jsx-runtime"),
+  "lucide-react": require("lucide-react"),
   "next/server": { NextResponse: Response },
   "next/link": { default: noop },
   "next/navigation": { redirect() { throw Error("Unexpected redirect"); } },
@@ -113,13 +114,14 @@ const dependencies = {
   "@/app/components/analytics/export-report-button": { ExportReportButton: noop },
   "@/app/components/analytics/goal-progress": { GoalProgress: noop },
   "@/app/components/analytics/professional-analysis": { ProfessionalAnalysis: noop },
-  "@/app/components/analytics/google-marketing-panel": { GoogleMarketingPanel: noop },
+  "@/app/components/analytics/google-marketing-panel": { GoogleMarketingPanel: noop, GoogleMarketingProvider: noop, SearchConsoleKeywords: noop },
   "@/lib/insights-engine": { generateProfessionalAnalysis: () => [] },
   "@/lib/best-time": { computeBestTimeToPost: async () => [] },
   "@/app/components/ui/page-header": { PageHeader: noop },
   "@/app/components/ui/stat-card": { StatCard: noop, StatIconEye: noop, StatIconCheck: noop, StatIconCursor: noop, StatIconPercent: noop },
   "@/app/components/analytics/stat-card-chart": { StatCardChart: noop },
   "@/app/components/ui/platform-icon": { PlatformIcon: noop },
+  "@/app/components/posts/post-preview-link": { PostPreviewLink: noop },
   "@/lib/platform-meta": { PLATFORM_META: { FACEBOOK: { label: "Facebook" } } },
   "@/lib/google-business-performance": { getBusinessPerformance() { throw Error("No Google account"); } },
   "@react-pdf/renderer": { renderToBuffer: async node => { report = node.props.data; return Buffer.from("pdf"); } },
@@ -154,6 +156,8 @@ function elements(node, found = []) {
     assert.equal(nodes.find(node => node.props.label === "Afișări totale").props.value, String(expected));
     const text = JSON.stringify(page);
     assert.ok(text.includes(title));
+    const preview = nodes.find(node => node.props.post?.id === "parent-" + title)?.props.post;
+    assert.deepEqual(preview?.variants.map(item => item.id), [title], "The top post preview uses the parent for actions and only the ranked variant for display");
     assert.ok(!text.includes("disconnected-wrong-client"));
     assert.ok(!text.includes("mismatched-post"));
     assert.ok(!text.includes(workspaceId === "client" ? "Next Level-age" : "Daily Menu-age"));

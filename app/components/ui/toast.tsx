@@ -66,7 +66,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="fixed bottom-5 right-5 z-[100] flex flex-col gap-2 pointer-events-none">
+      <div className="fixed bottom-[calc(78px+env(safe-area-inset-bottom))] right-3 z-[100] flex max-w-[calc(100vw-24px)] flex-col gap-2 pointer-events-none lg:bottom-5 lg:right-5">
         {toasts.map((t) => {
           const style = VARIANT_STYLES[t.variant];
           return (

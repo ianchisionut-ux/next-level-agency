@@ -121,7 +121,29 @@ model Workspace {
   keywordSnapshots      KeywordSnapshot[]
   internalCalendarItems InternalCalendarItem[]
   googleMarketingConnection WorkspaceGoogleMarketingConnection?
+  paidMediaConnections WorkspacePaidMedia[]
   googleBusinessOAuthAttempts GoogleBusinessOAuthAttempt[]
+}
+
+// Keep advertising access isolated from organic publishing and Google site reports.
+model WorkspacePaidMedia {
+  workspaceId String
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  provider String
+  revision Int @default(0)
+  nonceHash String?
+  nonceExpiry DateTime?
+  nonceUserId String?
+  connectedBy String?
+  accessToken String? @db.Text
+  refreshToken String? @db.Text
+  expiresAt DateTime?
+  accountId String?
+  accountName String?
+  currency String?
+  updatedAt DateTime @updatedAt
+
+  @@id([workspaceId, provider])
 }
 
 // Short-lived OAuth authorizations and encrypted credentials awaiting explicit location selection.

@@ -32,8 +32,15 @@ export function WorkspaceSwitcher({
     const dismiss = (event: KeyboardEvent) => {
       if (event.key === "Escape") { setOpen(false); trigger.current?.focus(); }
     };
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !trigger.current?.parentElement?.contains(event.target)) setOpen(false);
+    };
     document.addEventListener("keydown", dismiss);
-    return () => document.removeEventListener("keydown", dismiss);
+    document.addEventListener("pointerdown", outside);
+    return () => {
+      document.removeEventListener("keydown", dismiss);
+      document.removeEventListener("pointerdown", outside);
+    };
   }, [open]);
 
   async function switchTo(id: string) {

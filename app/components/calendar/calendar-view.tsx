@@ -190,11 +190,11 @@ export function CalendarView({
               </button>
             ))}
           </div>
-          <button
+          <button aria-label={prevLabel}
             onClick={() => shiftAnchor(-1)}
             className="rounded-lg border border-ink-600 hover:border-ink-500 px-3 py-1.5 text-sm text-mist-100 transition-colors"
           >
-            {prevLabel}
+            <span className="sm:hidden">←</span><span className="hidden sm:inline">{prevLabel}</span>
           </button>
           <button
             onClick={() => navigate(viewMode, new Date())}
@@ -202,11 +202,11 @@ export function CalendarView({
           >
             Azi
           </button>
-          <button
+          <button aria-label={nextLabel}
             onClick={() => shiftAnchor(1)}
             className="rounded-lg border border-ink-600 hover:border-ink-500 px-3 py-1.5 text-sm text-mist-100 transition-colors"
           >
-            {nextLabel}
+            <span className="sm:hidden">→</span><span className="hidden sm:inline">{nextLabel}</span>
           </button>
         </div>
       </div>
@@ -278,6 +278,7 @@ function DayCard({ post, draggingId, setDraggingId }: { post: CalendarPost; drag
   return (
     <PostPreviewLink
       post={post.preview}
+      tile
       draggable={canMove(post)}
       onDragStart={() => setDraggingId(post.id)}
       onDragEnd={() => setDraggingId(null)}

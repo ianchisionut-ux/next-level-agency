@@ -2,6 +2,72 @@
 .signal-sidebar-nav a > svg { flex-shrink: 0; }
 .signal-sidebar-resize-handle { display: none; }
 
+@media screen and (max-width: 1023.98px) {
+  .signal-dashboard {
+    --signal-top: calc(101px + env(safe-area-inset-top, 0px));
+    --signal-bottom: calc(67px + env(safe-area-inset-bottom, 0px));
+  }
+  .signal-dashboard .signal-dashboard-main {
+    padding-top: var(--signal-top);
+    padding-bottom: var(--signal-bottom);
+  }
+  .signal-dashboard-main :is([id], input, textarea, select, button, a) {
+    scroll-margin-block: calc(var(--signal-top) + 10px) calc(var(--signal-bottom) + 10px);
+  }
+  .signal-mobile-header {
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+    border-bottom: 1px solid #223658;
+    box-shadow: 0 3px 12px #102f5512;
+  }
+  .signal-mobile-header .signal-workspace-switcher { min-width: 0; flex: 1; max-width: 22rem; margin-inline: auto; }
+  .signal-mobile-header .signal-workspace-switcher > button { padding: 5px 10px; height: 44px; background: #182740; gap: 6px; border-radius: 12px; }
+  .signal-mobile-header .signal-workspace-label p { line-height: 1.25; font-size: 14px; font-weight: 650; }
+  .signal-mobile-header .signal-workspace-label p + p { font-size: 11px; font-weight: 450; }
+  .signal-mobile-header .signal-workspace-popup {
+    position: fixed; top: calc(52px + env(safe-area-inset-top, 0px)); left: 12px; right: 12px;
+    max-width: 30rem; margin-inline: auto; max-height: calc(100dvh - var(--signal-top) - var(--signal-bottom));
+    overflow-y: auto; overscroll-behavior: contain;
+  }
+  .signal-mobile-header .signal-workspace-popup :is(button, a) { min-height: 44px; }
+  .signal-mobile-header .signal-workspace-popup input { min-width: 0; }
+  .signal-mobile-rail {
+    display: flex; position: relative; overflow-x: auto; overscroll-behavior-inline: contain;
+    scroll-snap-type: x proximity; scrollbar-width: none; padding-inline: 8px 26px; gap: 4px;
+    mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent);
+  }
+  .signal-mobile-rail::-webkit-scrollbar { display: none; }
+  .signal-mobile-rail a {
+    flex: none; display: flex; align-items: center; padding-inline: 12px; min-height: 44px;
+    scroll-snap-align: center; font-size: 14px; font-weight: 600; color: #c3d2e7;
+    border-bottom: 3px solid transparent;
+  }
+  .signal-mobile-rail a[aria-current] { color: white; border-color: #609dff; }
+  .signal-mobile-dock {
+    background: white; border-top: 1px solid #d6e0ef; box-shadow: 0 -4px 24px #1736600d;
+    padding: 5px 4px calc(5px + env(safe-area-inset-bottom, 0px));
+    padding-inline: max(4px, env(safe-area-inset-left)) max(4px, env(safe-area-inset-right));
+  }
+  .signal-mobile-dock a {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 4px; min-height: 56px; color: #48607e; font-weight: 650; font-size: clamp(10px, 2.85vw, 12px);
+  }
+  .signal-mobile-dock a[aria-current] { color: var(--signal-blue); font-weight: 800; }
+  .signal-mobile-dock .signal-quick-compose {
+    justify-self: center; border-radius: 17px; width: 48px; min-height: 48px;
+    color: white; background: var(--signal-blue); box-shadow: 0 4px 12px #1d4ed82e;
+  }
+  .signal-mobile-dock .signal-quick-compose[aria-current] { color: white; background: #102b73; }
+  .signal-mobile-rail a:active, .signal-mobile-dock a:active { opacity: .7; }
+  .signal-mobile-rail a:focus-visible, .signal-mobile-dock a:focus-visible { outline: 2px solid #60a5fa; outline-offset: -3px; }
+  .signal-dashboard .signal-workspace-content { padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right)); }
+  @media (max-height: 480px) and (min-width: 560px) {
+    .signal-dashboard { --signal-top: calc(57px + env(safe-area-inset-top, 0px)); }
+    .signal-mobile-header { display: grid; grid-template-columns: minmax(270px, 42%) 1fr; align-items: center; }
+    .signal-mobile-rail { min-width: 0; }
+  }
+}
+
 @media (min-width: 1024px) {
   .signal-sidebar { width: var(--signal-sidebar-width, 15rem); max-width: 15rem; }
   .signal-sidebar-resize-handle { position: absolute; z-index: 30; inset-block: 0; right: -6px; display: block; width: 12px; cursor: col-resize; touch-action: none; user-select: none; -webkit-user-select: none; outline: none; }

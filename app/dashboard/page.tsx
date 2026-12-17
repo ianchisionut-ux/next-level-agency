@@ -18,19 +18,20 @@ export const dynamic = "force-dynamic";
 
 // Select only public-facing preview fields; account credentials never cross the client boundary.
 const previewVariantSelect = {
-  id: true, platform: true, publishFormat: true, content: true, mediaUrls: true,
+  id: true, platform: true, publishFormat: true, content: true, mediaUrls: true, scheduledAt: true, publishedAt: true,
   account: { select: { accountName: true } },
 } as const;
 
 function postPreviewData(post: {
   id: string; title: string | null; status: string; scheduledAt: Date | null; manualDraft: unknown;
-  variants: { id: string; platform: string; publishFormat: string; content: string; mediaUrls: string[]; account: { accountName: string } }[];
+  variants: { id: string; platform: string; publishFormat: string; content: string; mediaUrls: string[]; scheduledAt: Date | null; publishedAt: Date | null; account: { accountName: string } }[];
 }): PostPreviewData {
   return {
     id: post.id, title: post.title, status: post.status, scheduledAt: post.scheduledAt?.toISOString() ?? null,
     manualDraft: parseManualDraft(post.manualDraft),
     variants: post.variants.map(v => ({ id: v.id, platform: v.platform, publishFormat: v.publishFormat,
-      content: v.content, mediaUrls: v.mediaUrls, accountName: v.account.accountName })),
+      content: v.content, mediaUrls: v.mediaUrls, accountName: v.account.accountName,
+      scheduledAt: (v.publishedAt ?? v.scheduledAt)?.toISOString() ?? null })),
   };
 }
 
@@ -124,6 +125,8 @@ export default async function DashboardPage({ searchParams }: {
     status: v.status,
     scheduledAt: effectiveScheduledAt(v)?.toISOString() ?? null,
     content: v.content,
+    publishFormat: v.publishFormat,
+    mediaUrls: v.mediaUrls,
   }));
 
   const scheduledCount = variants.filter((v) => v.status === "PENDING").length;
@@ -140,7 +143,7 @@ export default async function DashboardPage({ searchParams }: {
         actions={
           <Link
             href="/dashboard/compose"
-            className="rounded-xl bg-signal hover:bg-signal-bright active:scale-[0.98] transition-all duration-150 shadow-floating text-white text-sm font-medium px-4 py-2.5"
+            className="hidden lg:inline-flex rounded-xl bg-signal hover:bg-signal-bright active:scale-[0.98] transition-all duration-150 shadow-floating text-white text-sm font-medium px-4 py-2.5"
           >
             + Postare nouă
           </Link>
@@ -148,7 +151,7 @@ export default async function DashboardPage({ searchParams }: {
       />
 
       {accountsCount === 0 && (
-        <div className="rounded-2xl border border-signal/30 bg-signal-soft px-5 py-4 flex items-center justify-between gap-4">
+        <div className="rounded-2xl border border-signal/30 bg-signal-soft px-5 py-4 flex flex-wrap items-center justify-between gap-4">
           <div>
             <p className="text-sm font-semibold text-mist-100">
               Conectează primul tău cont ca să poți publica
@@ -166,7 +169,7 @@ export default async function DashboardPage({ searchParams }: {
         </div>
       )}
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
         <StatCard label="Conturi conectate" value={String(accountsCount)} icon={<StatIconLink />} />
         <StatCard label="Programate" value={String(scheduledCount)} accent="signal" icon={<StatIconClock />} />
         <StatCard label="Publicate (7 zile)" value={String(publishedThisWeek)} accent="success" icon={<StatIconCheck />} />

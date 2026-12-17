@@ -7,15 +7,16 @@ import { PlatformKey } from "@/lib/platform-meta";
 import { decrypt } from "@/lib/crypto";
 import { getFacebookPageOverview, getInstagramAccountOverview } from "@/lib/publishers/meta";
 import { GoogleMarketingIntegration } from "@/app/components/accounts/google-marketing-integration";
+import { PaidMediaConnections } from "@/app/components/accounts/paid-media-connections";
 
 export const dynamic = "force-dynamic";
 
 export default async function AccountsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ connected?: string; error?: string; analyticsSynced?: string; analyticsWarning?: string; metaSelection?: string }>;
+  searchParams: Promise<{ connected?: string; error?: string; analyticsSynced?: string; analyticsWarning?: string; metaSelection?: string; paidSelect?: string; paidError?: string }>;
 }) {
-  const [{ connected, error, analyticsSynced, analyticsWarning, metaSelection }, workspace, user] = await Promise.all([
+  const [{ connected, error, analyticsSynced, analyticsWarning, metaSelection, paidSelect, paidError }, workspace, user] = await Promise.all([
     searchParams, getActiveWorkspace(), getCurrentUser(),
   ]);
   if (!workspace || !user) redirect("/login");
@@ -125,6 +126,8 @@ export default async function AccountsPage({
           overview: overviewByAccountId.get(a.id) ?? null,
         }))}
       />
+      <PaidMediaConnections key={`paid-${workspace.id}`} workspaceId={workspace.id} name={workspace.name}
+        canManage={canManageMeta} returning={paidSelect} failed={paidError === "1"} />
       <GoogleMarketingIntegration key={`google-${workspace.id}`} workspaceId={workspace.id} workspaceName={workspace.name} canManage={canManageMeta} />
     </div>
   );
