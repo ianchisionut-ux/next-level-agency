@@ -8,6 +8,7 @@ import { parseManualDraft } from "@/lib/manual-draft";
 import { DraftThumbnail } from "@/app/components/calendar/draft-thumbnail";
 import { editorialCalendarHref } from "@/lib/editorial-calendar";
 import { DeletePostButton } from "@/app/components/posts/delete-post-button";
+import { PostPreviewLink } from "@/app/components/posts/post-preview-link";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +37,7 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
       where: { campaignId: id, workspaceId: workspace.id },
       select: {
         id: true, title: true, status: true, scheduledAt: true, manualDraft: true,
-        variants: { select: { id: true, platform: true, content: true, mediaUrls: true, insights: true } },
+        variants: { select: { id: true, platform: true, publishFormat: true, content: true, mediaUrls: true, insights: true, account: { select: { accountName: true } } } },
       },
       orderBy: [{ scheduledAt: { sort: "asc", nulls: "last" } }, { createdAt: "desc" }],
     }),
@@ -149,8 +150,10 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
                 key={post.id}
                 className="flex flex-wrap items-center justify-between gap-x-3 px-5 hover:bg-ink-900/50 transition-colors"
               >
-                <Link
-                  href={`/dashboard/posts/${post.id}`}
+                <PostPreviewLink
+                  post={{ id: post.id, title: post.title, status: post.status, scheduledAt: post.scheduledAt?.toISOString() ?? null,
+                    manualDraft: parseManualDraft(post.manualDraft),
+                    variants: post.variants.map(v => ({ id: v.id, platform: v.platform, publishFormat: v.publishFormat, content: v.content, mediaUrls: v.mediaUrls, accountName: v.account.accountName })) }}
                   className="flex min-w-0 flex-1 basis-64 items-center gap-3 py-4"
                 >
                   {post.status === "DRAFT" && (
@@ -176,7 +179,7 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
                       </time>
                     )}
                   </div>
-                </Link>
+                </PostPreviewLink>
                 <div className="flex shrink-0 items-center gap-2 py-2">
                   <span className="rounded-full bg-ink-700 px-2.5 py-1 text-[11px] text-mist-300">
                     {STATUS_LABELS[post.status] ?? post.status}

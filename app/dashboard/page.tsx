@@ -12,8 +12,27 @@ import { PlatformKey } from "@/lib/platform-meta";
 import { editorialCalendarRange, isCalendarViewMode, parseCalendarDate, type CalendarViewMode } from "@/lib/editorial-calendar";
 import { parseManualDraft } from "@/lib/manual-draft";
 import { requiresReview } from "@/lib/editorial-format";
+import type { PostPreviewData } from "@/app/components/posts/post-preview-link";
 
 export const dynamic = "force-dynamic";
+
+// Select only public-facing preview fields; account credentials never cross the client boundary.
+const previewVariantSelect = {
+  id: true, platform: true, publishFormat: true, content: true, mediaUrls: true,
+  account: { select: { accountName: true } },
+} as const;
+
+function postPreviewData(post: {
+  id: string; title: string | null; status: string; scheduledAt: Date | null; manualDraft: unknown;
+  variants: { id: string; platform: string; publishFormat: string; content: string; mediaUrls: string[]; account: { accountName: string } }[];
+}): PostPreviewData {
+  return {
+    id: post.id, title: post.title, status: post.status, scheduledAt: post.scheduledAt?.toISOString() ?? null,
+    manualDraft: parseManualDraft(post.manualDraft),
+    variants: post.variants.map(v => ({ id: v.id, platform: v.platform, publishFormat: v.publishFormat,
+      content: v.content, mediaUrls: v.mediaUrls, accountName: v.account.accountName })),
+  };
+}
 
 async function loadEditorialPosts(workspaceId: string, view: CalendarViewMode, anchor: Date): Promise<CalendarPost[]> {
   const { start, end } = editorialCalendarRange(view, anchor);
@@ -22,7 +41,7 @@ async function loadEditorialPosts(workspaceId: string, view: CalendarViewMode, a
     select: {
       id: true, title: true, status: true, scheduledAt: true, updatedAt: true, manualDraft: true,
       campaignId: true, editorialApproval: true,
-      variants: { select: { platform: true, publishFormat: true, content: true, mediaUrls: true } },
+      variants: { select: previewVariantSelect },
     },
     orderBy: { scheduledAt: "asc" },
   });
@@ -40,6 +59,7 @@ async function loadEditorialPosts(workspaceId: string, view: CalendarViewMode, a
         ? post.variants[0]?.mediaUrls[0] ?? parseManualDraft(post.manualDraft)?.mediaUrls[0]
         : undefined,
       platforms: post.variants.map((variant) => variant.platform as PlatformKey),
+      preview: postPreviewData(post),
     }];
   });
 }
@@ -75,15 +95,16 @@ export default async function DashboardPage({ searchParams }: {
       where: { workspaceId },
       take: 8,
       orderBy: { createdAt: "desc" },
-      include: { variants: true },
+      select: { id: true, title: true, status: true, scheduledAt: true, manualDraft: true,
+        variants: { select: previewVariantSelect } },
     }),
     prisma.connectedAccount.count({ where: { isActive: true, workspaceId } }),
     // Postarile saptamanii curente (Luni-Duminica), pentru mini-calendarul de pe Timeline.
     prisma.post.findMany({
       where: { workspaceId, scheduledAt: { gte: weekStart, lt: weekEnd } },
       select: {
-        id: true, title: true, status: true, scheduledAt: true,
-        variants: { select: { platform: true, content: true } },
+        id: true, title: true, status: true, scheduledAt: true, manualDraft: true,
+        variants: { select: previewVariantSelect },
       },
       orderBy: { scheduledAt: "asc" },
     }),
@@ -171,6 +192,7 @@ export default async function DashboardPage({ searchParams }: {
             status: p.status,
             scheduledAt: p.scheduledAt!.toISOString(),
             platforms: p.variants.map((v) => v.platform as PlatformKey),
+            preview: postPreviewData(p),
           }))}
       />
 
@@ -180,13 +202,7 @@ export default async function DashboardPage({ searchParams }: {
         </div>
         <div className="divide-y divide-ink-700">
           <RecentPostsList
-            posts={recentPosts.map((p) => ({
-              id: p.id,
-              title: p.title,
-              status: p.status,
-              scheduledAt: p.scheduledAt ? p.scheduledAt.toISOString() : null,
-              variants: p.variants.map((v) => ({ id: v.id, platform: v.platform, content: v.content })),
-            }))}
+            posts={recentPosts.map(postPreviewData)}
             accountsCount={accountsCount}
           />
         </div>

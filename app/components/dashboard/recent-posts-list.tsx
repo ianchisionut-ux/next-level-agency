@@ -7,14 +7,9 @@ import { PlatformIcon } from "@/app/components/ui/platform-icon";
 import { StatusBadge } from "@/app/components/ui/status-badge";
 import { PlatformKey } from "@/lib/platform-meta";
 import { useToast } from "@/app/components/ui/toast";
+import { PostPreviewLink, type PostPreviewData } from "@/app/components/posts/post-preview-link";
 
-export interface RecentPost {
-  id: string;
-  title: string | null;
-  status: string;
-  scheduledAt: string | null;
-  variants: { id: string; platform: string; content: string }[];
-}
+export type RecentPost = PostPreviewData;
 
 export function RecentPostsList({
   posts,
@@ -82,12 +77,11 @@ export function RecentPostsList({
     <>
       {items.map((post) => {
         return (
-          <Link
+          <div
             key={post.id}
-            href={`/dashboard/posts/${post.id}`}
-            className="px-4 py-3 flex items-center justify-between hover:bg-ink-900/50 transition-colors group"
+            className="flex items-center justify-between gap-3 px-4 hover:bg-ink-900/50 transition-colors group"
           >
-            <div className="min-w-0 flex-1">
+            <PostPreviewLink post={post} className="min-w-0 flex-1 py-3">
               <p className="text-sm font-medium truncate">
                 {post.title || post.variants[0]?.content.slice(0, 60) || "(fără conținut)"}
               </p>
@@ -106,7 +100,7 @@ export function RecentPostsList({
                     : "fără programare"}
                 </span>
               </div>
-            </div>
+            </PostPreviewLink>
 
             <div className="flex items-center gap-3 shrink-0">
               <StatusBadge status={post.status} />
@@ -116,7 +110,7 @@ export function RecentPostsList({
                 onClick={(e) => handleDelete(e, post.id)}
                 disabled={deletingId === post.id}
                 aria-label="Șterge"
-                className="opacity-0 group-hover:opacity-100 rounded-lg p-1.5 text-mist-500 hover:text-state-error hover:bg-ink-700 transition disabled:opacity-50"
+                className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 rounded-lg p-1.5 text-mist-500 hover:text-state-error hover:bg-ink-700 transition disabled:opacity-50"
               >
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
                   <path
@@ -127,7 +121,7 @@ export function RecentPostsList({
                 </svg>
               </button>
             </div>
-          </Link>
+          </div>
         );
       })}
     </>

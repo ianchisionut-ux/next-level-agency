@@ -4,6 +4,7 @@ import { ChevronDown } from "lucide-react";
 import { PlatformIcon } from "@/app/components/ui/platform-icon";
 import { PlatformKey } from "@/lib/platform-meta";
 import { calendarDateKey, editorialCalendarHref, startOfCalendarWeek } from "@/lib/editorial-calendar";
+import { PostPreviewLink, type PostPreviewData } from "@/app/components/posts/post-preview-link";
 
 export interface MiniWeekPost {
   id: string;
@@ -11,6 +12,7 @@ export interface MiniWeekPost {
   status: string;
   scheduledAt: string;
   platforms: PlatformKey[];
+  preview: PostPreviewData;
 }
 
 const DAY_LABELS = ["Lu", "Ma", "Mi", "Jo", "Vi", "Sâ", "Du"];
@@ -82,11 +84,10 @@ export function MiniWeekCalendar({ posts, editorialCalendar }: {
               </div>
               <div className="space-y-1.5">
                 {dayPosts.slice(0, 5).map((post) => (
-                  <Link
+                  <PostPreviewLink
                     key={post.id}
-                    href={`/dashboard/posts/${post.id}`}
+                    post={post.preview}
                     className="block rounded-md border border-ink-600 bg-ink-900 px-2 py-1.5 text-xs text-mist-300 hover:border-signal transition-colors"
-                    title={post.title}
                   >
                     <span className="flex flex-wrap items-center gap-1 text-[11px]">
                       <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_DOT[post.status] ?? "bg-mist-500"}`} />
@@ -97,7 +98,7 @@ export function MiniWeekCalendar({ posts, editorialCalendar }: {
                       {post.platforms[0] && <PlatformIcon platform={post.platforms[0]} size={11} />}
                     </span>
                     <span className="mt-1 block truncate text-mist-100">{post.title}</span>
-                  </Link>
+                  </PostPreviewLink>
                 ))}
                 {dayPosts.length > 5 && (
                   <p className="text-[10px] text-mist-500 pl-1">+{dayPosts.length - 5} mai multe</p>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import { Button } from "@/app/components/ui/button";
 
 type Failure = { error: string; code?: string; actionUrl?: string; actionLabel?: string };
@@ -99,8 +100,8 @@ export function GoogleMarketingIntegration({ workspaceId, workspaceName, canMana
     {failure && <ErrorMessage failure={failure} />}
     {notice && <p role="status" className="text-sm text-state-success">{notice}</p>}
     {visible && <div className="grid gap-3 sm:grid-cols-2">
-      <div className="rounded-xl border border-ink-700 bg-ink-900/50 p-3"><p className="text-xs text-mist-500">Proprietate GA4</p><p className="mt-1 break-words text-sm text-mist-100">{visible.ga4PropertyName ? `${visible.ga4PropertyName} · ${visible.ga4PropertyId}` : "Nicio proprietate selectată"}</p></div>
-      <div className="rounded-xl border border-ink-700 bg-ink-900/50 p-3"><p className="text-xs text-mist-500">Site Search Console</p><p className="mt-1 break-all text-sm text-mist-100">{visible.searchConsoleSiteUrl ?? "Niciun site selectat"}</p></div>
+      <div className="flex items-start gap-3 rounded-xl border border-ink-700 bg-ink-900/50 p-3"><a href="https://analytics.google.com/" target="_blank" rel="noreferrer" aria-label="Deschide Google Analytics" className="shrink-0 rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"><Image src="/brand/integrations/google-analytics.svg" alt="Google Analytics" width={28} height={28} unoptimized /></a><div className="min-w-0"><p className="text-xs text-mist-500">Proprietate GA4</p><p className="mt-1 break-words text-sm text-mist-100">{visible.ga4PropertyName ? `${visible.ga4PropertyName} · ${visible.ga4PropertyId}` : "Nicio proprietate selectată"}</p></div></div>
+      <div className="flex items-start gap-3 rounded-xl border border-ink-700 bg-ink-900/50 p-3"><a href="https://search.google.com/search-console" target="_blank" rel="noreferrer" aria-label="Deschide Google Search Console" className="shrink-0 rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"><Image src="/brand/integrations/google-search-console.png" alt="Google Search Console" width={28} height={28} unoptimized /></a><div className="min-w-0"><p className="text-xs text-mist-500">Site Search Console</p><p className="mt-1 break-all text-sm text-mist-100">{visible.searchConsoleSiteUrl ?? "Niciun site selectat"}</p></div></div>
     </div>}
     {!canManage && <p className="text-xs text-mist-500">Proprietarul spațiului poate conecta Google și alege proprietățile clientului.</p>}
     {choosing && visible?.connected && <form className="space-y-4 rounded-xl border border-signal/20 bg-signal/5 p-4" onSubmit={event => { event.preventDefault(); void mutate("selection"); }}>

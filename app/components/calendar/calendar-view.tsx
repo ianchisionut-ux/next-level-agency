@@ -8,6 +8,7 @@ import { StatusBadge } from "@/app/components/ui/status-badge";
 import { PlatformKey } from "@/lib/platform-meta";
 import { DraftThumbnail } from "./draft-thumbnail";
 import { calendarDateKey as dateKey, editorialCalendarHref, startOfCalendarWeek as startOfWeek, type CalendarViewMode } from "@/lib/editorial-calendar";
+import { PostPreviewLink, type PostPreviewData } from "@/app/components/posts/post-preview-link";
 
 export interface CalendarPost {
   id: string;
@@ -18,6 +19,7 @@ export interface CalendarPost {
   previewUrl?: string;
   approvalLocked?: boolean;
   platforms: PlatformKey[];
+  preview: PostPreviewData;
 }
 
 
@@ -274,8 +276,8 @@ function canMove(post: CalendarPost) {
 function DayCard({ post, draggingId, setDraggingId }: { post: CalendarPost; draggingId: string | null; setDraggingId: (id: string | null) => void }) {
   const draft = post.status === "DRAFT";
   return (
-    <Link
-      href={`/dashboard/posts/${post.id}`}
+    <PostPreviewLink
+      post={post.preview}
       draggable={canMove(post)}
       onDragStart={() => setDraggingId(post.id)}
       onDragEnd={() => setDraggingId(null)}
@@ -284,7 +286,6 @@ function DayCard({ post, draggingId, setDraggingId }: { post: CalendarPost; drag
       } ${canMove(post) ? "cursor-grab active:cursor-grabbing" : ""} ${
         draggingId === post.id ? "opacity-40" : ""
       }`}
-      title={post.title}
     >
       <span className="mb-1 flex flex-wrap items-center gap-1 text-[11px]">
         <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_DOT[post.status] ?? "bg-mist-500"}`} />
@@ -295,7 +296,7 @@ function DayCard({ post, draggingId, setDraggingId }: { post: CalendarPost; drag
       </span>
       <DraftThumbnail url={post.previewUrl} large />
       <span className="line-clamp-2 break-words text-mist-100">{post.title}</span>
-    </Link>
+    </PostPreviewLink>
   );
 }
 
@@ -380,9 +381,9 @@ function DayList({ posts }: { posts: CalendarPost[] }) {
   return (
     <div className="rounded-2xl border border-ink-700 bg-ink-800 shadow-card divide-y divide-ink-700">
       {sorted.map((post) => (
-        <Link
+        <PostPreviewLink
           key={post.id}
-          href={`/dashboard/posts/${post.id}`}
+          post={post.preview}
           className="flex flex-wrap items-center gap-2 sm:gap-4 px-4 py-3 hover:bg-ink-900/50 transition-colors"
         >
           <time dateTime={post.scheduledAt} className="shrink-0 font-mono text-sm text-mist-300">
@@ -398,7 +399,7 @@ function DayList({ posts }: { posts: CalendarPost[] }) {
             <p className="min-w-0 break-words text-sm text-mist-100">{post.title}</p>
           </div>
           <StatusBadge status={post.status} />
-        </Link>
+        </PostPreviewLink>
       ))}
     </div>
   );
