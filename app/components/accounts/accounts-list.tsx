@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PlatformIcon } from "@/app/components/ui/platform-icon";
+import { Button } from "@/app/components/ui/button";
 import { PLATFORM_META, PlatformKey } from "@/lib/platform-meta";
 
 export interface AccountRow {
@@ -11,6 +12,7 @@ export interface AccountRow {
   accountName: string;
   connectedAt: string;
   tokenExpiresAt: string | null;
+  connectedElsewhere?: boolean;
   overview?: { followers: number | null; pictureUrl: string | null; extra?: string } | null;
 }
 
@@ -18,56 +20,134 @@ const CONNECT_CONFIG: Record<
   PlatformKey,
   { available: boolean; href: string | null; note?: string }
 > = {
-  FACEBOOK: { available: false, href: null, note: "Conectat automat prin Sincronizare Business Portfolio, mai sus" },
-  INSTAGRAM: { available: false, href: null, note: "Conectat automat prin Sincronizare Business Portfolio, mai sus" },
+  FACEBOOK: { available: false, href: null },
+  INSTAGRAM: { available: false, href: null },
   TIKTOK: { available: true, href: "/api/accounts/connect/tiktok", note: "Necesită aplicație TikTok aprobată pentru Content Posting API" },
   GOOGLE_BUSINESS: { available: true, href: "/api/accounts/connect/google" },
 };
 
-export function AccountsList({ accounts, workspaceId }: { accounts: AccountRow[]; workspaceId: string }) {
+type MetaSource = "oauth" | "portfolio";
+
+type MetaAccount = {
+  key: string;
+  platform: "FACEBOOK" | "INSTAGRAM";
+  name: string;
+  connectedHere: boolean;
+  connectedElsewhere: boolean;
+};
+
+interface AccountsListProps {
+  accounts: AccountRow[];
+  workspaceId: string;
+  workspaceName: string;
+  canManageMeta: boolean;
+  canOpenPortfolio: boolean;
+  openMetaSelection: boolean;
+}
+
+export function AccountsList({
+  accounts, workspaceId, workspaceName, canManageMeta, canOpenPortfolio, openMetaSelection,
+}: AccountsListProps) {
   const router = useRouter();
   const [disconnecting, setDisconnecting] = useState<string | null>(null);
-  const [syncing, setSyncing] = useState(false);
-  const [syncResult, setSyncResult] = useState<string | null>(null);
-  const [syncError, setSyncError] = useState<string | null>(null);
+  const [source, setSource] = useState<MetaSource | null>(openMetaSelection ? "oauth" : null);
+  const [requestNumber, setRequestNumber] = useState(0);
+  const [candidates, setCandidates] = useState<MetaAccount[] | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [analyticsIncomplete, setAnalyticsIncomplete] = useState(false);
 
-  async function handleSync() {
-    setSyncing(true);
-    setSyncError(null);
-    setSyncResult(null);
+  useEffect(() => {
+    if (!source) return;
+    const controller = new AbortController();
+    const params = new URLSearchParams({ workspaceId, source });
+
+    async function loadAccounts() {
+      try {
+        const res = await fetch(`/api/accounts/sync-meta?${params}`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !Array.isArray(data?.accounts)) {
+          throw new Error(data?.error || "Lista conturilor Meta este momentan indisponibilă.");
+        }
+        if (!controller.signal.aborted) setCandidates(data.accounts);
+      } catch (err) {
+        if (!controller.signal.aborted) {
+          setLoadError(err instanceof Error ? err.message : "Nu am putut încărca lista conturilor.");
+        }
+      }
+    }
+
+    void loadAccounts();
+    return () => controller.abort();
+  }, [source, workspaceId, requestNumber]);
+
+  function loadSelection(nextSource: MetaSource) {
+    setSource(nextSource);
+    setCandidates(null);
+    setSelected([]);
+    setLoadError(null);
+    setActionError(null);
+    setNotice(null);
+    setAnalyticsIncomplete(false);
+    setRequestNumber((previous) => previous + 1);
+  }
+
+  function closeSelection() {
+    setSource(null);
+    setSelected([]);
+    setCandidates(null);
+    if (openMetaSelection) router.replace("/dashboard/accounts", { scroll: false });
+  }
+
+  async function connectSelection() {
+    if (!source || selected.length === 0) return;
+    setSaving(true);
+    setActionError(null);
     try {
       const res = await fetch("/api/accounts/sync-meta", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workspaceId }),
+        body: JSON.stringify({ workspaceId, source, accountKeys: selected }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Eroare la sincronizare");
-      const saved = (data.analytics?.postInsights?.saved ?? 0) + (data.analytics?.pageInsights?.saved ?? 0);
-      const errors = [
-        ...(data.analytics?.pageInsights?.errors ?? []),
-        ...(data.analytics?.demographics?.errors ?? []),
-      ];
-      setSyncResult(
-        `${data.connected} cont(uri) sincronizat(e); ${saved} snapshot(uri) analytics actualizat(e).` +
-          (data.tokenDiagnostic?.missingScopes?.length
-            ? ` Lipsesc din System User Token: ${data.tokenDiagnostic.missingScopes.join(", ")}.`
-            : "")
-      );
-      if (errors.length) setSyncError(`Meta: ${errors.slice(0, 3).join(" | ")}`);
+      const data = await res.json().catch(() => null);
+      if (!res.ok || typeof data?.connected !== "number") {
+        throw new Error(data?.error || "Nu am putut conecta selecția.");
+      }
+      setNotice(data.connected === 1
+        ? `Un cont Meta a fost conectat în ${workspaceName}.`
+        : `${data.connected} conturi Meta au fost conectate în ${workspaceName}.`);
+      setAnalyticsIncomplete(Boolean(data.analyticsIncomplete));
+      closeSelection();
       router.refresh();
     } catch (err) {
-      setSyncError(err instanceof Error ? err.message : "Eroare la sincronizare");
+      setActionError(err instanceof Error ? err.message : "Nu am putut conecta selecția.");
     } finally {
-      setSyncing(false);
+      setSaving(false);
     }
   }
 
-  async function disconnect(id: string) {
-    setDisconnecting(id);
+  async function disconnect(account: AccountRow) {
+    if (account.connectedElsewhere && !window.confirm(
+      `Deconectezi „${account.accountName}” din „${workspaceName}”? Verifică postările programate către acest cont în spațiul curent.`
+    )) return;
+    setDisconnecting(account.id);
+    setActionError(null);
     try {
-      await fetch(`/api/accounts/${id}`, { method: "DELETE" });
+      const res = await fetch(`/api/accounts/${account.id}`, { method: "DELETE" });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.error || "Nu am putut deconecta contul.");
+      }
+      setNotice(`„${account.accountName}” a fost deconectat din „${workspaceName}”.`);
       router.refresh();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Nu am putut deconecta contul.");
     } finally {
       setDisconnecting(null);
     }
@@ -77,40 +157,97 @@ export function AccountsList({ accounts, workspaceId }: { accounts: AccountRow[]
 
   return (
     <div className="space-y-8">
-      <div className="rounded-2xl border border-signal/30 bg-signal-soft p-5">
-        <div className="flex items-center justify-between gap-4">
+      {canManageMeta && (
+      <section aria-labelledby="meta-accounts-title" className="rounded-2xl border border-signal/30 bg-signal-soft p-5">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div>
-            <p className="text-sm font-semibold text-mist-100">Sincronizează din Business Portfolio</p>
-            <p className="text-xs text-mist-500 mt-0.5">
-              Aduce automat toate paginile de Facebook și conturile Instagram la care System User-ul
-              agenției are acces (inclusiv cele ale clienților, partajate prin Business Portfolio).
+            <h2 id="meta-accounts-title" className="text-sm font-semibold text-mist-100">Facebook și Instagram</h2>
+            <p className="mt-1 text-sm text-mist-500">
+              Poți folosi același profil Meta pentru mai mulți clienți. Alege paginile și conturile care aparțin spațiului <strong className="text-mist-100">{workspaceName}</strong>.
+            </p>
+            <p className="mt-1 text-xs text-mist-500">
+              Pentru a folosi alt profil, alege „Conectează-te la un alt cont” pe ecranul de autorizare Facebook.
             </p>
           </div>
-          <div className="shrink-0 flex flex-wrap justify-end gap-2">
+          <div className="flex shrink-0 flex-wrap gap-2">
             <a
               href="/api/accounts/connect/meta"
               className="rounded-xl border border-signal/40 bg-ink-800 px-4 py-2.5 text-sm font-medium text-signal-bright hover:border-signal transition-colors"
             >
-              Reconectează pentru publicare
+              Conectează prin Facebook
             </a>
-            <button
-              onClick={handleSync}
-              disabled={syncing}
-              className="rounded-xl bg-signal hover:bg-signal-bright active:scale-[0.98] shadow-floating transition-all duration-150 text-white text-sm font-medium px-4 py-2.5 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-            >
-            {syncing && (
-              <svg className="h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" />
-                <path className="opacity-90" fill="currentColor" d="M4 12a8 8 0 0 1 8-8V0C5.4 0 0 5.4 0 12h4Z" />
-              </svg>
+            {canOpenPortfolio && (
+              <Button type="button" onClick={() => loadSelection("portfolio")} disabled={saving}>
+                Alege din Business Portfolio
+              </Button>
             )}
-            {syncing ? "Se sincronizează…" : "Sincronizează acum"}
-            </button>
           </div>
         </div>
-        {syncResult && <p className="text-xs text-state-success mt-3">{syncResult}</p>}
-        {syncError && <p className="text-xs text-state-error mt-3">{syncError}</p>}
-      </div>
+        {source && (
+          <div className="mt-5 space-y-3 rounded-xl border border-ink-700 bg-ink-800 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-mist-100">Alege conturile pentru {workspaceName}</h3>
+              <Button type="button" size="sm" variant="ghost" onClick={closeSelection} disabled={saving}>Închide</Button>
+            </div>
+            {loadError ? (
+              <div className="space-y-2">
+                <p role="alert" className="text-sm text-state-error">{loadError}</p>
+                <Button type="button" size="sm" variant="secondary" onClick={() => loadSelection(source)}>Încearcă din nou</Button>
+              </div>
+            ) : candidates === null ? (
+              <p role="status" className="text-sm text-mist-500">Se încarcă lista conturilor Meta…</p>
+            ) : candidates.length === 0 ? (
+              <p className="text-sm text-mist-500">Nu sunt conturi Meta disponibile. Verifică paginile autorizate în Facebook.</p>
+            ) : (
+              <>
+                <ul className="space-y-2">
+                  {candidates.map((account) => (
+                    <li key={account.key}>
+                      <label className="flex items-center gap-3 rounded-lg border border-ink-700 px-3 py-2.5 has-[:checked]:border-signal">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 shrink-0 accent-signal"
+                          checked={selected.includes(account.key)}
+                          disabled={saving || account.connectedElsewhere}
+                          onChange={(event) => {
+                            const checked = event.currentTarget.checked;
+                            setSelected((previous) => checked
+                              ? [...previous, account.key]
+                              : previous.filter((key) => key !== account.key));
+                          }}
+                        />
+                        <PlatformIcon platform={account.platform} size={16} />
+                        <span className="min-w-0">
+                          <span className="block break-words text-sm text-mist-100">{account.name}</span>
+                          <span className="block text-xs text-mist-500">
+                            {PLATFORM_META[account.platform].label}
+                            {account.connectedElsewhere
+                              ? account.connectedHere ? " · Conectat și în alt spațiu" : " · Conectat în alt spațiu"
+                              : account.connectedHere ? " · Conectat deja aici" : ""}
+                          </span>
+                        </span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+                <Button type="button" onClick={connectSelection} loading={saving} disabled={selected.length === 0}>
+                  Conectează selecția
+                </Button>
+              </>
+            )}
+          </div>
+        )}
+      </section>
+      )}
+      {accounts.some((account) => account.connectedElsewhere) && (
+        <p className="rounded-xl border border-state-warning/30 bg-state-warning/10 px-4 py-3 text-sm text-mist-300">
+          Conturile marcate mai jos apar în mai multe spații.
+          {canManageMeta && " Poți deconecta fiecare duplicat din spațiul în care a fost adăugat din greșeală."}
+        </p>
+      )}
+      {notice && <p role="status" className="text-sm text-state-success">{notice}</p>}
+      {analyticsIncomplete && <p className="text-sm text-mist-500">Unele statistici Meta nu sunt încă disponibile.</p>}
+      {actionError && <p role="alert" className="text-sm text-state-error">{actionError}</p>}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {platforms.map((platform) => {
@@ -132,9 +269,7 @@ export function AccountsList({ accounts, workspaceId }: { accounts: AccountRow[]
                   >
                     + Conectează
                   </a>
-                ) : (
-                  <span className="text-xs text-mist-700">Automat</span>
-                )}
+                ) : null}
               </div>
 
               {config.note && <p className="text-xs text-mist-500 mb-3">{config.note}</p>}
@@ -159,6 +294,7 @@ export function AccountsList({ accounts, workspaceId }: { accounts: AccountRow[]
                         )}
                         <div className="min-w-0">
                           <p className="text-sm text-mist-100 truncate">{acc.accountName}</p>
+                          {acc.connectedElsewhere && <p className="text-xs font-medium text-state-warning">Conectat și în alt spațiu</p>}
                           {acc.overview ? (
                             <p className="text-xs text-mist-500">
                               {acc.overview.followers != null
@@ -173,13 +309,16 @@ export function AccountsList({ accounts, workspaceId }: { accounts: AccountRow[]
                           )}
                         </div>
                       </div>
-                      <button
-                        onClick={() => disconnect(acc.id)}
-                        disabled={disconnecting === acc.id}
-                        className="shrink-0 text-xs text-state-error hover:underline disabled:opacity-50"
-                      >
-                        Deconectează
-                      </button>
+                      {(canManageMeta || (platform !== "FACEBOOK" && platform !== "INSTAGRAM")) && (
+                        <button
+                          type="button"
+                          onClick={() => disconnect(acc)}
+                          disabled={disconnecting !== null}
+                          className="shrink-0 text-xs text-state-error hover:underline disabled:opacity-50"
+                        >
+                          {disconnecting === acc.id ? "Se deconectează…" : "Deconectează"}
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>

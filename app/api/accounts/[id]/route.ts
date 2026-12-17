@@ -1,8 +1,8 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/session";
+import { getActiveWorkspace, getCurrentUser } from "@/lib/session";
 
-export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const user = await getCurrentUser();
@@ -15,6 +15,13 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
       where: { userId_workspaceId: { userId: user.userId, workspaceId: account.workspaceId } },
     });
     if (!member) return NextResponse.json({ error: "Nu ai acces la acest cont" }, { status: 403 });
+
+    if (account.platform === "FACEBOOK" || account.platform === "INSTAGRAM") {
+      const workspace = await getActiveWorkspace();
+      if (member.role !== "OWNER" || workspace?.id !== account.workspaceId) {
+        return NextResponse.json({ error: "Contul Meta poate fi deconectat doar de proprietarul spațiului activ." }, { status: 403 });
+      }
+    }
 
     await prisma.connectedAccount.update({
       where: { id },

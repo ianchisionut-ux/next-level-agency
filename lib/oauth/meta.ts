@@ -81,27 +81,27 @@ interface FacebookPage {
   id: string;
   name: string;
   access_token: string;
-  instagram_business_account?: { id: string };
+  instagram_business_account?: { id: string; username?: string };
 }
 
-// Returneaza toate paginile de Facebook la care userul are acces,
-// impreuna cu contul de Instagram Business conectat (daca exista)
 export async function getManagedPages(userAccessToken: string): Promise<FacebookPage[]> {
-  const res = await fetch(
-    `https://graph.facebook.com/${GRAPH_VERSION}/me/accounts?fields=id,name,access_token,instagram_business_account&access_token=${userAccessToken}`
-  );
-  const data = await res.json();
-  if (!res.ok) throw metaError("Preluarea paginilor Meta a eșuat", res.status, data);
-  return Array.isArray(data.data) ? (data.data as FacebookPage[]) : [];
-}
+  const url = new URL(`https://graph.facebook.com/${GRAPH_VERSION}/me/accounts`);
+  url.searchParams.set("fields", "id,name,access_token,instagram_business_account{id,username}");
+  url.searchParams.set("limit", "100");
+  const pages: FacebookPage[] = [];
+  const readCursors = new Set<string>();
 
-export async function getInstagramUsername(igUserId: string, accessToken: string) {
-  const res = await fetch(
-    `https://graph.facebook.com/${GRAPH_VERSION}/${igUserId}?fields=username&access_token=${accessToken}`
-  );
-  const data = await res.json();
-  if (!res.ok) throw metaError("Preluarea contului Instagram a eșuat", res.status, data);
-  return data.username as string;
+  while (true) {
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${userAccessToken}` }, cache: "no-store" });
+    const data = await res.json();
+    if (!res.ok || data.error) throw metaError("Preluarea paginilor Meta a eșuat", res.status, data);
+    if (Array.isArray(data.data)) pages.push(...data.data);
+
+    const after = data.paging?.next && data.paging.cursors?.after;
+    if (typeof after !== "string" || !after || readCursors.has(after)) return pages;
+    readCursors.add(after);
+    url.searchParams.set("after", after);
+  }
 }
 
 export async function inspectMetaToken(accessToken: string) {

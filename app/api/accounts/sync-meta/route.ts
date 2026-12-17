@@ -1,148 +1,205 @@
+import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/session";
-import {
-  getManagedPages,
-  getInstagramUsername,
-  inspectMetaToken,
-  META_ANALYTICS_SCOPES,
-} from "@/lib/oauth/meta";
+import { getActiveWorkspace, getCurrentUser, isSuperAdmin } from "@/lib/session";
+import { getManagedPages, inspectMetaToken, META_ANALYTICS_SCOPES } from "@/lib/oauth/meta";
+import { META_SELECTION_COOKIE, readMetaSelectionCookie } from "@/lib/meta-oauth-context";
 import { encrypt } from "@/lib/crypto";
 import { collectAudienceDemographics, collectInsights, collectPageInsights } from "@/lib/insights-collector";
 
 export const maxDuration = 60;
 
-/**
- * Sincronizeaza toate paginile de Facebook (si conturile Instagram Business
- * legate) la care System User-ul din Business Portfolio are acces - inclusiv
- * paginile clientilor, partajate prin Business Portfolio (Partner Access).
- *
- * Nu deschide niciun dialog OAuth - foloseste direct META_SYSTEM_USER_TOKEN,
- * un token long-lived (in mod normal nu expira), generat o singura data din
- * Meta Business Settings > System Users.
- */
-export async function POST(req: NextRequest) {
-  try {
-    const user = await getCurrentUser();
-    if (!user) return NextResponse.json({ error: "Neautentificat" }, { status: 401 });
+type MetaSource = "oauth" | "portfolio";
+type MetaPlatform = "FACEBOOK" | "INSTAGRAM";
+type MetaAccount = {
+  key: string;
+  platform: MetaPlatform;
+  externalId: string;
+  name: string;
+  pageToken: string;
+};
 
-    const { workspaceId } = await req.json();
-    if (!workspaceId) return NextResponse.json({ error: "workspaceId este obligatoriu" }, { status: 400 });
+class SelectionError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
 
-    const member = await prisma.workspaceMember.findUnique({
-      where: { userId_workspaceId: { userId: user.userId, workspaceId } },
+function accountKey(platform: MetaPlatform, externalId: string) {
+  return `${platform}:${externalId}`;
+}
+
+async function getOwner(workspaceId: string) {
+  const [user, workspace] = await Promise.all([getCurrentUser(), getActiveWorkspace()]);
+  if (!user) throw new SelectionError("Autentifică-te din nou pentru a conecta Meta.", 401);
+  if (workspace?.id !== workspaceId) {
+    throw new SelectionError("Spațiul activ s-a schimbat. Deschide din nou lista de conturi.", 403);
+  }
+
+  const member = await prisma.workspaceMember.findUnique({
+    where: { userId_workspaceId: { userId: user.userId, workspaceId } },
+    select: { role: true },
+  });
+  if (member?.role !== "OWNER") {
+    throw new SelectionError("Doar proprietarul spațiului poate conecta conturi Meta.", 403);
+  }
+  return user.userId;
+}
+
+async function discoverAccounts(req: NextRequest, workspaceId: string, source: MetaSource, userId: string) {
+  let accessToken: string;
+  let tokenExpiresAt: Date | null = null;
+  if (source === "oauth") {
+    const selection = readMetaSelectionCookie(req.cookies.get(META_SELECTION_COOKIE)?.value);
+    if (!selection || selection.userId !== userId || selection.workspaceId !== workspaceId) {
+      throw new SelectionError("Sesiunea de conectare Meta a expirat sau aparține altui spațiu. Reconectează contul.", 403);
+    }
+    accessToken = selection.accessToken;
+    tokenExpiresAt = selection.tokenExpiresAt ? new Date(selection.tokenExpiresAt) : null;
+  } else {
+    if (!(await isSuperAdmin(userId))) {
+      throw new SelectionError("Accesul la Business Portfolio al agenției este rezervat administratorului agenției.", 403);
+    }
+    const token = process.env.META_SYSTEM_USER_TOKEN;
+    if (!token) throw new SelectionError("Conectarea prin Business Portfolio nu este configurată.", 422);
+
+    const diagnostic = await inspectMetaToken(token);
+    if (!diagnostic.isValid || !diagnostic.appIdMatches) {
+      throw new SelectionError("Tokenul Business Portfolio este invalid sau aparține altei aplicații Meta.", 422);
+    }
+    const missingScopes = META_ANALYTICS_SCOPES.filter((scope) => !diagnostic.scopes.includes(scope));
+    if (missingScopes.length) {
+      throw new SelectionError(`Tokenului Business Portfolio îi lipsesc permisiunile pentru statistici: ${missingScopes.join(", ")}.`, 422);
+    }
+    accessToken = token;
+  }
+
+  const pages = await getManagedPages(accessToken);
+  const accounts = new Map<string, MetaAccount>();
+  for (const page of pages) {
+    if (!page.id || !page.access_token) continue;
+    const facebookKey = accountKey("FACEBOOK", page.id);
+    accounts.set(facebookKey, {
+      key: facebookKey, platform: "FACEBOOK", externalId: page.id, name: page.name, pageToken: page.access_token,
     });
-    if (!member) return NextResponse.json({ error: "Nu ai acces la acest workspace" }, { status: 403 });
-
-    const systemToken = process.env.META_SYSTEM_USER_TOKEN;
-    if (!systemToken) {
-      return NextResponse.json(
-        { error: "META_SYSTEM_USER_TOKEN nu este configurat în variabilele de mediu." },
-        { status: 500 }
-      );
-    }
-
-    const tokenDiagnostic = await inspectMetaToken(systemToken);
-    if (!tokenDiagnostic.isValid || !tokenDiagnostic.appIdMatches) {
-      return NextResponse.json(
-        { error: "META_SYSTEM_USER_TOKEN este invalid sau aparține altei aplicații Meta.", tokenDiagnostic },
-        { status: 422 }
-      );
-    }
-
-
-    const missingAnalyticsScopes = META_ANALYTICS_SCOPES.filter(
-      (scope) => !tokenDiagnostic.scopes.includes(scope)
-    );
-    if (missingAnalyticsScopes.length) {
-      return NextResponse.json(
-        {
-          error:
-            "System User Token-ul Meta este vechi și nu are permisiunile aprobate pentru Analytics. " +
-            `Lipsesc: ${missingAnalyticsScopes.join(", ")}. Regenerează META_SYSTEM_USER_TOKEN în Meta Business Settings sau folosește „Reconectează Meta”. Conturile existente nu au fost suprascrise.`,
-          tokenDiagnostic,
-        },
-        { status: 422 }
-      );
-    }
-
-    const pages = await getManagedPages(systemToken);
-
-    let connected = 0;
-    const results: { name: string; platform: string }[] = [];
-
-    for (const page of pages) {
-      // Pagina de Facebook
-      await prisma.connectedAccount.upsert({
-        where: {
-          workspaceId_platform_externalId: { workspaceId, platform: "FACEBOOK", externalId: page.id },
-        },
-        update: {
-          accountName: page.name,
-          accessToken: encrypt(page.access_token),
-          isActive: true,
-        },
-        create: {
-          workspaceId,
-          platform: "FACEBOOK",
-          externalId: page.id,
-          accountName: page.name,
-          accessToken: encrypt(page.access_token),
-        },
+    const instagram = page.instagram_business_account;
+    if (instagram?.id) {
+      const instagramKey = accountKey("INSTAGRAM", instagram.id);
+      accounts.set(instagramKey, {
+        key: instagramKey, platform: "INSTAGRAM", externalId: instagram.id,
+        name: instagram.username ? `@${instagram.username}` : `${page.name} · Instagram`,
+        pageToken: page.access_token,
       });
-      connected++;
-      results.push({ name: page.name, platform: "FACEBOOK" });
-
-      // Contul de Instagram Business legat de pagina (daca exista)
-      if (page.instagram_business_account?.id) {
-        const igId = page.instagram_business_account.id;
-        let igUsername = page.name;
-        try {
-          igUsername = await getInstagramUsername(igId, page.access_token);
-        } catch {
-          // daca nu reusim sa luam username-ul, pastram numele paginii ca fallback
-        }
-
-        await prisma.connectedAccount.upsert({
-          where: {
-            workspaceId_platform_externalId: { workspaceId, platform: "INSTAGRAM", externalId: igId },
-          },
-          update: {
-            accountName: `@${igUsername}`,
-            accessToken: encrypt(page.access_token),
-            isActive: true,
-          },
-          create: {
-            workspaceId,
-            platform: "INSTAGRAM",
-            externalId: igId,
-            accountName: `@${igUsername}`,
-            accessToken: encrypt(page.access_token),
-          },
-        });
-        connected++;
-        results.push({ name: `@${igUsername}`, platform: "INSTAGRAM" });
-      }
     }
+  }
+  return { accounts, tokenExpiresAt };
+}
 
-    const [postInsights, pageInsights, demographics] = await Promise.all([
-      collectInsights(workspaceId),
-      collectPageInsights(workspaceId),
-      collectAudienceDemographics(workspaceId),
-    ]);
+function accountIdentities(accounts: MetaAccount[]) {
+  return accounts.map(({ platform, externalId }) => ({ platform, externalId }));
+}
+
+function checkedSource(source: unknown): MetaSource {
+  if (source !== "oauth" && source !== "portfolio") {
+    throw new SelectionError("Alege o sursă de conectare Meta.", 400);
+  }
+  return source;
+}
+
+function failure(error: unknown) {
+  if (error instanceof SelectionError) return NextResponse.json({ error: error.message }, { status: error.status });
+  if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+    return NextResponse.json({ error: "Conturile s-au modificat între timp. Reîncarcă selecția și încearcă din nou." }, { status: 409 });
+  }
+  console.error("Eroare în selecția Meta:", error instanceof Error ? error.name : "necunoscută");
+  return NextResponse.json({ error: "Nu am putut citi sau conecta conturile Meta. Încearcă din nou." }, { status: 502 });
+}
+
+export async function GET(req: NextRequest) {
+  try {
+    const workspaceId = req.nextUrl.searchParams.get("workspaceId") ?? "";
+    const source = checkedSource(req.nextUrl.searchParams.get("source"));
+    const userId = await getOwner(workspaceId);
+    const { accounts } = await discoverAccounts(req, workspaceId, source, userId);
+    const candidates = [...accounts.values()];
+    const connected = candidates.length ? await prisma.connectedAccount.findMany({
+      where: { isActive: true, OR: accountIdentities(candidates) },
+      select: { workspaceId: true, platform: true, externalId: true },
+    }) : [];
+    const connectedHere = new Set(connected.filter(row => row.workspaceId === workspaceId).map(row => `${row.platform}:${row.externalId}`));
+    const connectedElsewhere = new Set(connected.filter(row => row.workspaceId !== workspaceId).map(row => `${row.platform}:${row.externalId}`));
 
     return NextResponse.json({
-      success: true,
-      connected,
-      results,
-      tokenDiagnostic,
-      analytics: { postInsights, pageInsights, demographics },
+      accounts: candidates.map(({ key, platform, name }) => ({
+        key, platform, name, connectedHere: connectedHere.has(key), connectedElsewhere: connectedElsewhere.has(key),
+      })),
+    }, { headers: { "Cache-Control": "private, no-store" } });
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = await req.json().catch(() => null);
+    const workspaceId = body?.workspaceId;
+    const accountKeys = body?.accountKeys;
+    if (typeof workspaceId !== "string" || !workspaceId || !Array.isArray(accountKeys)
+      || accountKeys.length === 0 || accountKeys.length > 100
+      || !accountKeys.every((key): key is string => typeof key === "string" && /^(FACEBOOK|INSTAGRAM):[0-9]+$/.test(key))) {
+      throw new SelectionError("Selectează explicit conturile pe care vrei să le conectezi la acest spațiu.", 400);
+    }
+    const source = checkedSource(body.source);
+    const userId = await getOwner(workspaceId);
+    const { accounts, tokenExpiresAt } = await discoverAccounts(req, workspaceId, source, userId);
+    const selected = [...new Set<string>(accountKeys)].map((key) => {
+      const account = accounts.get(key);
+      if (!account) throw new SelectionError("Un cont selectat nu mai este disponibil prin această conectare Meta.", 422);
+      return account;
     });
-  } catch (err) {
-    console.error("Eroare la sincronizarea din Business Portfolio:", err);
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Eroare necunoscută" },
-      { status: 500 }
-    );
+
+    await prisma.$transaction(async (transaction) => {
+      const member = await transaction.workspaceMember.findUnique({
+        where: { userId_workspaceId: { userId, workspaceId } },
+        select: { role: true },
+      });
+      if (member?.role !== "OWNER") throw new SelectionError("Nu mai ai acces să conectezi conturi în acest spațiu.", 403);
+
+      const conflict = await transaction.connectedAccount.findFirst({
+        where: { workspaceId: { not: workspaceId }, isActive: true, OR: accountIdentities(selected) },
+        select: { id: true },
+      });
+      if (conflict) {
+        throw new SelectionError("Un cont selectat este deja conectat în alt spațiu. Deconectează-l din acel spațiu sau alege alt cont.", 409);
+      }
+
+      for (const { platform, externalId, name, pageToken } of selected) {
+        const credentials = { accountName: name, accessToken: encrypt(pageToken), tokenExpiresAt, isActive: true };
+        await transaction.connectedAccount.upsert({
+          where: { workspaceId_platform_externalId: { workspaceId, platform, externalId } },
+          update: credentials,
+          create: { workspaceId, platform, externalId, ...credentials },
+        });
+      }
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+
+    const [postInsights, pageInsights, demographics] = await Promise.allSettled([
+      collectInsights(workspaceId), collectPageInsights(workspaceId), collectAudienceDemographics(workspaceId),
+    ]);
+    const analyticsIncomplete = [postInsights, pageInsights, demographics].some(result => result.status === "rejected")
+      || (pageInsights.status === "fulfilled" && pageInsights.value.errors.length > 0)
+      || (demographics.status === "fulfilled" && demographics.value.errors.length > 0);
+    const response = NextResponse.json({
+      connected: selected.length,
+      analytics: {
+        postInsights: postInsights.status === "fulfilled" ? { saved: postInsights.value.saved } : undefined,
+        pageInsights: pageInsights.status === "fulfilled" ? { saved: pageInsights.value.saved } : undefined,
+      },
+      analyticsIncomplete,
+    });
+    if (source === "oauth") response.cookies.delete(META_SELECTION_COOKIE);
+    return response;
+  } catch (error) {
+    return failure(error);
   }
 }
