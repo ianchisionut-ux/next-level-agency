@@ -1,0 +1,13 @@
+/* Enlarge platform marks only inside Signal; shared public previews keep their requested size. */
+.signal-dashboard .signal-platform-icon {
+  display: inline-block;
+  flex-shrink: 0;
+  width: var(--signal-platform-icon-size);
+  height: var(--signal-platform-icon-size);
+  vertical-align: middle;
+}
+
+/* The turquoise TikTok mark is difficult to distinguish on the light dashboard surfaces. */
+.signal-dashboard .signal-platform-icon[data-platform="TIKTOK"] {
+  fill: #172b49;
+}

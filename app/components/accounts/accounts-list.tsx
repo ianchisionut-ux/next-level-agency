@@ -259,7 +259,7 @@ export function AccountsList({
             <div key={platform} className="rounded-2xl border border-ink-700 bg-ink-800 shadow-card p-5">
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2.5">
-                  <PlatformIcon platform={platform} size={20} />
+                  <PlatformIcon platform={platform} size={24} />
                   <span className="font-medium text-sm">{meta.label}</span>
                 </div>
                 {config.href ? (

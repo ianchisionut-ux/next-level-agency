@@ -1,4 +1,6 @@
+import type { CSSProperties } from "react";
 import { PlatformKey, PLATFORM_META } from "@/lib/platform-meta";
+import "./platform-icon.css";
 
 export function PlatformIcon({
   platform,
@@ -10,12 +12,17 @@ export function PlatformIcon({
   className?: string;
 }) {
   const meta = PLATFORM_META[platform];
+  const dashboardSize = size <= 14 ? 18 : size <= 16 ? 20 : size <= 20 ? 24 : size <= 24 ? 28 : size;
 
   const common = {
     width: size,
     height: size,
     viewBox: "0 0 24 24",
-    className,
+    className: `signal-platform-icon ${className}`.trim(),
+    style: { "--signal-platform-icon-size": `${dashboardSize}px` } as CSSProperties,
+    "data-platform": platform,
+    "aria-hidden": true,
+    focusable: false,
   };
 
   switch (platform) {

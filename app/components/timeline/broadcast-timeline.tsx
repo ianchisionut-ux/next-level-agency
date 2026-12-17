@@ -33,28 +33,31 @@ export function BroadcastTimeline({ variants }: Props) {
   const toast = useToast();
   const [selected, setSelected] = useState<string | null>(null);
   const [deletingPostId, setDeletingPostId] = useState<string | null>(null);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<{ postId: string; message: string } | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
+  const deletionInFlight = useRef<string | null>(null);
   const selectedItem = variants.find(item => item.id === selected) ?? null;
 
   async function deletePost(postId: string) {
-    if (deletingPostId) return;
+    if (deletionInFlight.current) return;
     if (!confirm("Sigur vrei să ștergi această postare din NextLevel? Dacă este deja publicată, va rămâne pe rețeaua socială.")) return;
 
+    deletionInFlight.current = postId;
     setDeleteError(null);
     setDeletingPostId(postId);
     try {
       const response = await fetch(`/api/posts/${encodeURIComponent(postId)}`, { method: "DELETE" });
       const data = await response.json().catch(() => null);
       if (!response.ok) throw new Error(data?.error || "Postarea nu a putut fi ștearsă");
-      setSelected(null);
+      setSelected(current => variants.find(item => item.id === current)?.postId === postId ? null : current);
       toast.success("Postarea a fost ștearsă din Timeline.");
       router.refresh();
     } catch (error) {
       const message = error instanceof Error ? error.message : "Postarea nu a putut fi ștearsă";
-      setDeleteError(message);
+      setDeleteError({ postId, message });
       toast.error(message);
     } finally {
+      deletionInFlight.current = null;
       setDeletingPostId(null);
     }
   }
@@ -174,19 +177,21 @@ export function BroadcastTimeline({ variants }: Props) {
           onClose={() => setSelected(null)}
           onDelete={() => deletePost(selectedItem.postId)}
           deleting={deletingPostId === selectedItem.postId}
-          error={deleteError}
+          deleteDisabled={deletingPostId !== null}
+          error={deleteError?.postId === selectedItem.postId ? deleteError.message : null}
         />
       )}
     </div>
   );
 }
 
-function TimelinePostModal({ item, opener, onClose, onDelete, deleting, error }: {
+function TimelinePostModal({ item, opener, onClose, onDelete, deleting, deleteDisabled, error }: {
   item: TimelineVariant;
   opener: HTMLButtonElement | null;
   onClose: () => void;
   onDelete: () => void;
   deleting: boolean;
+  deleteDisabled: boolean;
   error: string | null;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -213,7 +218,6 @@ function TimelinePostModal({ item, opener, onClose, onDelete, deleting, error }:
       aria-labelledby={titleId}
       aria-modal="true"
       onCancel={(event) => { event.preventDefault(); onClose(); }}
-      onClose={onClose}
       onClick={(event) => {
         if (event.target !== event.currentTarget) return;
         const bounds = event.currentTarget.getBoundingClientRect();
@@ -243,9 +247,9 @@ function TimelinePostModal({ item, opener, onClose, onDelete, deleting, error }:
         </div>
         <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-ink-700 px-5 py-4">
           <button type="button" onClick={onClose} className="rounded-lg border border-ink-600 px-4 py-2 text-sm text-mist-300 hover:bg-ink-700">Închide</button>
-          <button type="button" disabled={deleting} onClick={onDelete}
+          <button type="button" disabled={deleteDisabled} onClick={onDelete}
             className="rounded-lg border border-state-error/30 px-4 py-2 text-sm font-medium text-state-error hover:bg-state-error/10 disabled:cursor-wait disabled:opacity-50">
-            {deleting ? "Se șterge…" : "Șterge postarea"}
+            {deleting ? "Se șterge…" : deleteDisabled ? "Ștergere în curs…" : "Șterge postarea"}
           </button>
         </footer>
       </div>
@@ -259,7 +263,7 @@ function Legend() {
     <div className="flex items-center gap-3">
       {entries.map(([key, meta]) => (
         <div key={key} className="flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full" style={{ background: meta.color }} />
+          <PlatformIcon platform={key} size={14} />
           <span className="text-xs text-mist-500">{meta.short}</span>
         </div>
       ))}
