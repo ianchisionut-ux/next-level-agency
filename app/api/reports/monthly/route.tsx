@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/session";
+import { getActiveWorkspaceMember, getCurrentUser } from "@/lib/session";
 import { MonthlyReportDocument, ReportData } from "@/lib/reports/monthly-report-document";
 import { PLATFORM_META, PlatformKey } from "@/lib/platform-meta";
 
@@ -16,9 +16,7 @@ export async function GET(req: NextRequest) {
     const workspaceId = searchParams.get("workspaceId");
     if (!workspaceId) return NextResponse.json({ error: "workspaceId este obligatoriu" }, { status: 400 });
 
-    const member = await prisma.workspaceMember.findUnique({
-      where: { userId_workspaceId: { userId: user.userId, workspaceId } },
-    });
+    const member = await getActiveWorkspaceMember(user.userId, workspaceId);
     if (!member) return NextResponse.json({ error: "Nu ai acces la acest workspace" }, { status: 403 });
 
     const workspace = await prisma.workspace.findUnique({ where: { id: workspaceId } });
@@ -28,7 +26,11 @@ export async function GET(req: NextRequest) {
     since.setDate(since.getDate() - 30);
 
     const insights = await prisma.platformInsight.findMany({
-      where: { account: { workspaceId }, fetchedAt: { gte: since } },
+      where: {
+        account: { workspaceId, isActive: true },
+        variant: { post: { workspaceId }, account: { workspaceId, isActive: true } },
+        fetchedAt: { gte: since },
+      },
       include: { account: true },
     });
 
@@ -64,7 +66,10 @@ export async function GET(req: NextRequest) {
       .map(([id]) => id);
     const topVariantsMeta =
       topVariantIds.length > 0
-        ? await prisma.postVariant.findMany({ where: { id: { in: topVariantIds } }, include: { post: true } })
+        ? await prisma.postVariant.findMany({
+            where: { id: { in: topVariantIds }, post: { workspaceId }, account: { workspaceId, isActive: true } },
+            include: { post: true },
+          })
         : [];
 
     const topPosts = topVariantIds
@@ -98,6 +103,7 @@ export async function GET(req: NextRequest) {
     return new NextResponse(new Uint8Array(pdfBuffer), {
       headers: {
         "Content-Type": "application/pdf",
+        "Cache-Control": "private, no-store",
         "Content-Disposition": `attachment; filename="raport-${workspace.name.replace(/\s+/g, "-").toLowerCase()}-${new Date().toISOString().slice(0, 10)}.pdf"`,
       },
     });

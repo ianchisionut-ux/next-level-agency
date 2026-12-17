@@ -23,24 +23,31 @@ export async function getActiveWorkspace() {
   const user = await getCurrentUser();
   if (!user) return null;
 
+  const membership = await getActiveWorkspaceMember(user.userId);
+  return membership?.workspace ?? null;
+}
+
+/** Resolve the active client and reject requests from a tab opened for another client. */
+export async function getActiveWorkspaceMember(userId: string, expectedWorkspaceId?: string) {
+
   const cookieStore = await cookies();
   const preferredId = cookieStore.get(ACTIVE_WORKSPACE_COOKIE)?.value;
 
   if (preferredId) {
     const membership = await prisma.workspaceMember.findUnique({
-      where: { userId_workspaceId: { userId: user.userId, workspaceId: preferredId } },
+      where: { userId_workspaceId: { userId, workspaceId: preferredId } },
       include: { workspace: true },
     });
-    if (membership) return membership.workspace;
+    if (membership) return expectedWorkspaceId !== undefined && expectedWorkspaceId !== membership.workspaceId ? null : membership;
   }
 
   const membership = await prisma.workspaceMember.findFirst({
-    where: { userId: user.userId },
+    where: { userId },
     include: { workspace: true },
     orderBy: { joinedAt: "asc" },
   });
 
-  return membership?.workspace ?? null;
+  return membership && (expectedWorkspaceId === undefined || membership.workspaceId === expectedWorkspaceId) ? membership : null;
 }
 
 export async function getUserWorkspaces(userId: string) {

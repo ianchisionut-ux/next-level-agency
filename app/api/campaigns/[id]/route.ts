@@ -1,17 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/session";
+import { getCurrentUser, getActiveWorkspaceMember } from "@/lib/session";
 
 async function assertAccess(userId: string, campaignId: string) {
-  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId } });
+  const member = await getActiveWorkspaceMember(userId);
+  if (!member) return { error: NextResponse.json({ error: "Nu ai acces la spațiul activ" }, { status: 403 }) };
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId, workspaceId: member.workspaceId } });
   if (!campaign) return { error: NextResponse.json({ error: "Campanie inexistentă" }, { status: 404 }) };
 
-  const member = await prisma.workspaceMember.findUnique({
-    where: { userId_workspaceId: { userId, workspaceId: campaign.workspaceId } },
-  });
-  if (!member) return { error: NextResponse.json({ error: "Nu ai acces la această campanie" }, { status: 403 }) };
-
-  return { campaign };
+  return { campaign, role: member.role };
 }
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -24,7 +21,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     if (error) return error;
 
     const posts = await prisma.post.findMany({
-      where: { campaignId: id },
+      where: { campaignId: id, workspaceId: campaign.workspaceId },
       include: { variants: { include: { account: { select: { id: true, accountName: true } }, insights: true } } },
       orderBy: { createdAt: "desc" },
     });
@@ -42,12 +39,13 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Neautentificat" }, { status: 401 });
 
-    const { error } = await assertAccess(user.userId, id);
+    const { error, campaign: current, role } = await assertAccess(user.userId, id);
     if (error) return error;
+    if (role === "VIEWER") return NextResponse.json({ error: "Ai acces doar pentru citire." }, { status: 403 });
 
     const body = await req.json();
     const campaign = await prisma.campaign.update({
-      where: { id },
+      where: { id, workspaceId: current.workspaceId },
       data: {
         name: body.name?.trim(),
         description: body.description?.trim() || null,
@@ -70,12 +68,15 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Neautentificat" }, { status: 401 });
 
-    const { error } = await assertAccess(user.userId, id);
+    const { error, campaign, role } = await assertAccess(user.userId, id);
     if (error) return error;
+    if (role === "VIEWER") return NextResponse.json({ error: "Ai acces doar pentru citire." }, { status: 403 });
 
     // Nu stergem postarile - doar le "desprindem" din campanie
-    await prisma.post.updateMany({ where: { campaignId: id }, data: { campaignId: null } });
-    await prisma.campaign.delete({ where: { id } });
+    await prisma.$transaction([
+      prisma.post.updateMany({ where: { campaignId: id, workspaceId: campaign.workspaceId }, data: { campaignId: null } }),
+      prisma.campaign.delete({ where: { id, workspaceId: campaign.workspaceId } }),
+    ]);
 
     return NextResponse.json({ success: true });
   } catch (err) {

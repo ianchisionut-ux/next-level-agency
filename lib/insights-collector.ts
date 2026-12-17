@@ -69,15 +69,18 @@ export async function collectInsights(workspaceId?: string) {
       publishedAt: { gte: since },
       externalPostId: { not: null },
       platform: { in: ["FACEBOOK", "INSTAGRAM"] }, // TikTok/Google insights necesita alte permisiuni, adaugate cand sunt disponibile
-      account: workspaceId ? { workspaceId } : undefined,
+      account: { workspaceId, isActive: true },
+      post: workspaceId ? { workspaceId } : undefined,
     },
-    include: { account: true },
+    include: { account: true, post: { select: { workspaceId: true } } },
   });
 
   let saved = 0;
   const errors: string[] = [];
 
   for (const variant of variants) {
+    // The global cron also checks the relationship before using account credentials.
+    if (variant.account.workspaceId !== variant.post.workspaceId) continue;
     try {
       const accessToken = await ensureFreshToken(variant.account);
       const metrics = await fetchMetricsForVariant(variant.platform, variant.externalPostId!, accessToken);
@@ -121,15 +124,17 @@ export async function collectSentiment(workspaceId?: string) {
       publishedAt: { gte: since },
       externalPostId: { not: null },
       platform: { in: ["FACEBOOK", "INSTAGRAM"] },
-      account: workspaceId ? { workspaceId } : undefined,
+      account: { workspaceId, isActive: true },
+      post: workspaceId ? { workspaceId } : undefined,
     },
-    include: { account: true },
+    include: { account: true, post: { select: { workspaceId: true } } },
   });
 
   let saved = 0;
   const errors: string[] = [];
 
   for (const variant of variants) {
+    if (variant.account.workspaceId !== variant.post.workspaceId) continue;
     try {
       const accessToken = await ensureFreshToken(variant.account);
       const comments = await getPostComments({ postId: variant.externalPostId!, accessToken });
@@ -194,14 +199,29 @@ async function fetchMetricsForVariant(platform: string, externalId: string, acce
 
 /**
  * Preia cuvintele cheie din Search Console pentru fiecare cont Google Business
- * conectat (folosind domeniul asociat, configurat separat) si salveaza un
- * KeywordSnapshot pentru fiecare. Necesita GOOGLE_SEARCH_CONSOLE_SITE_URL in env
- * momentan (un singur site global) - pentru multi-site, extinde ConnectedAccount
- * cu un camp siteUrl dedicat.
+ * conectat, folosind proprietatea configurata pentru workspace. Configuratia
+ * veche, cu un singur domeniu global, este valabila doar cu un singur workspace.
  */
 export async function collectKeywordSnapshots(workspaceId: string) {
-  const siteUrl = process.env.GOOGLE_SEARCH_CONSOLE_SITE_URL;
-  if (!siteUrl) return { saved: 0, skipped: "GOOGLE_SEARCH_CONSOLE_SITE_URL nu e configurat" };
+  const siteMapJson = process.env.GOOGLE_SEARCH_CONSOLE_SITE_URLS;
+  let siteUrl: string | undefined;
+  if (siteMapJson) {
+    try {
+      const siteMap: unknown = JSON.parse(siteMapJson);
+      if (siteMap && typeof siteMap === "object" && !Array.isArray(siteMap)) {
+        const configured = (siteMap as Record<string, unknown>)[workspaceId];
+        if (typeof configured === "string" && configured.trim()) siteUrl = configured.trim();
+      }
+    } catch {
+      return { saved: 0, skipped: "Configuratia proprietatilor Search Console este invalida" };
+    }
+  } else if (process.env.GOOGLE_SEARCH_CONSOLE_SITE_URL) {
+    if (await prisma.workspace.count() !== 1) {
+      return { saved: 0, skipped: "Configureaza proprietatea Search Console separat pentru fiecare workspace" };
+    }
+    siteUrl = process.env.GOOGLE_SEARCH_CONSOLE_SITE_URL;
+  }
+  if (!siteUrl) return { saved: 0, skipped: "Nicio proprietate Search Console configurata pentru acest workspace" };
 
   const account = await prisma.connectedAccount.findFirst({
     where: { workspaceId, platform: "GOOGLE_BUSINESS", isActive: true },

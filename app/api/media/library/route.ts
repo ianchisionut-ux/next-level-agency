@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/session";
+import { getCurrentUser, getActiveWorkspaceMember } from "@/lib/session";
 
 export async function GET(req: NextRequest) {
   try {
@@ -11,9 +11,7 @@ export async function GET(req: NextRequest) {
     const workspaceId = searchParams.get("workspaceId");
     if (!workspaceId) return NextResponse.json({ error: "workspaceId este obligatoriu" }, { status: 400 });
 
-    const member = await prisma.workspaceMember.findUnique({
-      where: { userId_workspaceId: { userId: user.userId, workspaceId } },
-    });
+    const member = await getActiveWorkspaceMember(user.userId, workspaceId);
     if (!member) return NextResponse.json({ error: "Nu ai acces la acest workspace" }, { status: 403 });
 
     // Luam ultimele 100 de variante cu media, ca sa extragem toate URL-urile

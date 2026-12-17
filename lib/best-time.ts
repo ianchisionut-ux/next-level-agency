@@ -11,12 +11,16 @@ export async function fetchEngagementByVariant(
   workspaceId: string
 ): Promise<Map<string, { impressions: number; engagement: number }>> {
   const variants = await prisma.postVariant.findMany({
-    where: { status: "PUBLISHED", post: { workspaceId } },
+    where: { status: "PUBLISHED", post: { workspaceId }, account: { workspaceId, isActive: true } },
     select: { id: true },
   });
 
   const insights = await prisma.platformInsight.findMany({
-    where: { variantId: { in: variants.map((v) => v.id) } },
+    where: {
+      variantId: { in: variants.map((v) => v.id) },
+      account: { workspaceId, isActive: true },
+      variant: { post: { workspaceId }, account: { workspaceId, isActive: true } },
+    },
     select: { variantId: true, impressions: true, likes: true, comments: true, shares: true, saves: true },
   });
 
@@ -60,6 +64,7 @@ export async function computeBestTimeToPost(
       status: "PUBLISHED",
       publishedAt: { not: null },
       post: { workspaceId },
+      account: { workspaceId, isActive: true },
     },
     select: { id: true, publishedAt: true },
   });

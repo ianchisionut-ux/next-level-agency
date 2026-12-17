@@ -53,7 +53,11 @@ const dependencies = {
   "node:crypto": require("node:crypto"),
   "@prisma/client": { Prisma: { DbNull: null } },
   "next/server": { NextResponse: Response },
-  "@/lib/session": { getCurrentUser: () => ({ userId: "editor" }) },
+  "@/lib/session": {
+    getCurrentUser: () => ({ userId: "editor" }),
+    getActiveWorkspaceMember: (_userId, expectedWorkspaceId) => expectedWorkspaceId && expectedWorkspaceId !== "a"
+      ? null : { role, workspaceId: "a", workspace: { id: "a" } },
+  },
   "@/lib/prisma": { prisma: db },
   "@/lib/manual-draft": load("lib/manual-draft.ts", {}),
   "@/lib/publish-orchestrator": { publishVariantNow() { throw Error("No publishing permitted"); } },

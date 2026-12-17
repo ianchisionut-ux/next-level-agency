@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/session";
+import { getCurrentUser, getActiveWorkspaceMember } from "@/lib/session";
 import { processScheduledVariants } from "@/lib/publish-orchestrator";
 import { requiresReview, reviewFormatError } from "@/lib/editorial-format";
 import type { Prisma } from "@prisma/client";
@@ -21,9 +21,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "workspaceId este obligatoriu" }, { status: 400 });
     }
 
-    const member = await prisma.workspaceMember.findUnique({
-      where: { userId_workspaceId: { userId: user.userId, workspaceId } },
-    });
+    const member = await getActiveWorkspaceMember(user.userId, workspaceId);
     if (!member) return NextResponse.json({ error: "Nu ai acces la acest workspace" }, { status: 403 });
 
     const posts = await prisma.post.findMany({
@@ -75,9 +73,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const member = await prisma.workspaceMember.findUnique({
-      where: { userId_workspaceId: { userId: user.userId, workspaceId: body.workspaceId } },
-    });
+    const member = await getActiveWorkspaceMember(user.userId, body.workspaceId);
     if (!member || member.role === "VIEWER") return NextResponse.json({ error: "Nu poți crea postări în acest spațiu." }, { status: 403 });
 
     // verifica ca toate conturile folosite apartin chiar acestui workspace

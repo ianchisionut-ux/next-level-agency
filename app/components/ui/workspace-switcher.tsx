@@ -21,17 +21,31 @@ export function WorkspaceSwitcher({
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState("");
+  const [switching, setSwitching] = useState(false);
+  const [switchError, setSwitchError] = useState("");
   const active = workspaces.find((w) => w.id === activeId) ?? workspaces[0];
 
   async function switchTo(id: string) {
-    await fetch("/api/workspaces/switch", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ workspaceId: id }),
-    });
-    setOpen(false);
-    router.push("/dashboard");
-    router.refresh();
+    if (switching) return;
+    setSwitching(true);
+    setSwitchError("");
+    try {
+      const res = await fetch("/api/workspaces/switch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ workspaceId: id }),
+      });
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.error || "Nu am putut schimba spațiul de lucru.");
+      }
+      // Reload the dashboard after the workspace cookie changes so prefetched
+      // routes and open client-side forms cannot retain the previous client.
+      window.location.assign("/dashboard");
+    } catch (error) {
+      setSwitchError(error instanceof Error ? error.message : "Nu am putut schimba spațiul de lucru.");
+      setSwitching(false);
+    }
   }
 
   async function createWorkspace(e: React.FormEvent) {
@@ -54,6 +68,7 @@ export function WorkspaceSwitcher({
   return (
     <div className="relative">
       <button
+        disabled={switching}
         onClick={() => setOpen((v) => !v)}
         className="w-full flex items-center justify-between rounded-lg px-2.5 py-2 text-left hover:bg-nav-bg-hover transition-colors"
       >
@@ -71,6 +86,7 @@ export function WorkspaceSwitcher({
           {workspaces.map((w) => (
             <button
               key={w.id}
+              disabled={switching}
               onClick={() => switchTo(w.id)}
               className={`w-full text-left px-3 py-2 text-sm hover:bg-nav-bg-hover transition-colors ${
                 w.id === activeId ? "text-signal-bright" : "text-nav-text"
@@ -79,6 +95,7 @@ export function WorkspaceSwitcher({
               {w.name}
             </button>
           ))}
+          {switchError && <p role="alert" className="px-3 py-2 text-xs text-state-error">{switchError}</p>}
           <div className="border-t border-nav-border p-2">
             {creating ? (
               <form onSubmit={createWorkspace} className="flex gap-1.5">

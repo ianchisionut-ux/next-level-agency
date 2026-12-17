@@ -12,7 +12,7 @@ export default async function CampaignsPage() {
 
   const campaigns = await prisma.campaign.findMany({
     where: { workspaceId: workspace.id },
-    include: { posts: { include: { variants: { include: { insights: true } } } } },
+    include: { posts: { where: { workspaceId: workspace.id }, include: { variants: { include: { insights: true } } } } },
     orderBy: { createdAt: "desc" },
   });
 

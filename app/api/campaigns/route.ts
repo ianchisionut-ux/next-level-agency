@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/session";
+import { getCurrentUser, getActiveWorkspaceMember } from "@/lib/session";
 
 export async function GET(req: NextRequest) {
   try {
@@ -11,14 +11,12 @@ export async function GET(req: NextRequest) {
     const workspaceId = searchParams.get("workspaceId");
     if (!workspaceId) return NextResponse.json({ error: "workspaceId este obligatoriu" }, { status: 400 });
 
-    const member = await prisma.workspaceMember.findUnique({
-      where: { userId_workspaceId: { userId: user.userId, workspaceId } },
-    });
+    const member = await getActiveWorkspaceMember(user.userId, workspaceId);
     if (!member) return NextResponse.json({ error: "Nu ai acces la acest workspace" }, { status: 403 });
 
     const campaigns = await prisma.campaign.findMany({
       where: { workspaceId },
-      include: { posts: { include: { variants: { include: { insights: true } } } } },
+      include: { posts: { where: { workspaceId }, include: { variants: { include: { insights: true } } } } },
       orderBy: { createdAt: "desc" },
     });
 
@@ -67,10 +65,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "workspaceId și numele sunt obligatorii" }, { status: 400 });
     }
 
-    const member = await prisma.workspaceMember.findUnique({
-      where: { userId_workspaceId: { userId: user.userId, workspaceId } },
-    });
-    if (!member) return NextResponse.json({ error: "Nu ai acces la acest workspace" }, { status: 403 });
+    const member = await getActiveWorkspaceMember(user.userId, workspaceId);
+    if (!member || member.role === "VIEWER") return NextResponse.json({ error: "Nu poți crea campanii în acest spațiu." }, { status: 403 });
 
     const campaign = await prisma.campaign.create({
       data: {

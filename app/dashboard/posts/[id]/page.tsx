@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/session";
+import { getCurrentUser, getActiveWorkspaceMember } from "@/lib/session";
 import { canApprovePost } from "@/lib/editorial-approval";
 import { PostDetail } from "@/app/components/posts/post-detail";
 
@@ -10,9 +10,11 @@ export default async function PostDetailPage({ params }: { params: Promise<{ id:
   const { id } = await params;
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+  const member = await getActiveWorkspaceMember(user.userId);
+  if (!member) notFound();
 
   const post = await prisma.post.findUnique({
-    where: { id },
+    where: { id, workspaceId: member.workspaceId },
     select: {
       id: true,
       workspaceId: true,
@@ -41,11 +43,6 @@ export default async function PostDetailPage({ params }: { params: Promise<{ id:
     },
   });
   if (!post) notFound();
-
-  const member = await prisma.workspaceMember.findUnique({
-    where: { userId_workspaceId: { userId: user.userId, workspaceId: post.workspaceId } },
-  });
-  if (!member) notFound();
 
   return (
     <PostDetail

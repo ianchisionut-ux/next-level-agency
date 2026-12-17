@@ -19,6 +19,9 @@ export const dynamic = "force-dynamic";
 export default async function AnalyticsPage() {
   const workspace = await getActiveWorkspace();
   if (!workspace) redirect("/login");
+  const accountScope = { workspaceId: workspace.id, isActive: true };
+  const variantScope = { post: { workspaceId: workspace.id }, account: accountScope };
+  const insightScope = { account: accountScope, variant: variantScope };
 
   // Perioada anterioara (30-60 zile in urma), pentru indicatorii de tendinta
   // (% fata de perioada precedenta) - la fel ca sagetile din referinte.
@@ -31,25 +34,25 @@ export default async function AnalyticsPage() {
   // suma tuturor.
   const [insights, previousInsights, postsThisPeriod, postsPrevPeriod, keywords, pageSnapshots] = await Promise.all([
     prisma.platformInsight.findMany({
-      where: { account: { workspaceId: workspace!.id, isActive: true } },
+      where: insightScope,
       include: { account: true },
       orderBy: { fetchedAt: "asc" },
       take: 500,
     }),
     prisma.platformInsight.findMany({
       where: {
-        account: { workspaceId: workspace!.id, isActive: true },
+        ...insightScope,
         fetchedAt: { gte: previousPeriodStart, lt: periodStart },
       },
     }),
     prisma.postVariant.count({
-      where: { status: "PUBLISHED", publishedAt: { gte: periodStart }, post: { workspaceId: workspace!.id } },
+      where: { ...variantScope, status: "PUBLISHED", publishedAt: { gte: periodStart } },
     }),
     prisma.postVariant.count({
       where: {
         status: "PUBLISHED",
         publishedAt: { gte: previousPeriodStart, lt: periodStart },
-        post: { workspaceId: workspace!.id },
+        ...variantScope,
       },
     }),
     prisma.keywordSnapshot.findMany({
@@ -60,7 +63,7 @@ export default async function AnalyticsPage() {
     // Cel mai recent instantaneu per cont (Vizualizari/Urmariri/Vizite/
     // Interactiuni) - echivalentul "Prezentare generala" din Meta Business Suite.
     prisma.pageInsightSnapshot.findMany({
-      where: { account: { workspaceId: workspace!.id, isActive: true } },
+      where: { account: accountScope },
       include: { account: true },
       orderBy: { capturedAt: "desc" },
       take: 50,
@@ -176,27 +179,27 @@ export default async function AnalyticsPage() {
   const [topVariants, allPublishedVariants, sentimentRowsResult, latestAge, latestCity, bestTimeSlots] = await Promise.all([
     topVariantIds.length > 0
       ? prisma.postVariant.findMany({
-          where: { id: { in: topVariantIds } },
+          where: { ...variantScope, id: { in: topVariantIds } },
           include: { post: true },
         })
       : Promise.resolve([]),
     // Toate campurile necesare pentru format + hashtag-uri intr-o singura
     // interogare (in loc de doua separate, identice ca WHERE).
     prisma.postVariant.findMany({
-      where: { status: "PUBLISHED", post: { workspaceId: workspace!.id } },
+      where: { ...variantScope, status: "PUBLISHED" },
       select: { id: true, mediaUrls: true, contentTags: true, hashtags: true },
     }),
     prisma.postSentiment
-      .findMany({ where: { variant: { post: { workspaceId: workspace!.id } } } })
+      .findMany({ where: { variant: variantScope } })
       .catch((err) => {
         console.error("Nu am putut incarca sentimentul:", err);
         return [];
       }),
     prisma.audienceDemographic
-      .findFirst({ where: { account: { workspaceId: workspace!.id }, dimension: "age" }, orderBy: { capturedAt: "desc" } })
+      .findFirst({ where: { account: accountScope, dimension: "age" }, orderBy: { capturedAt: "desc" } })
       .catch(() => null),
     prisma.audienceDemographic
-      .findFirst({ where: { account: { workspaceId: workspace!.id }, dimension: "city" }, orderBy: { capturedAt: "desc" } })
+      .findFirst({ where: { account: accountScope, dimension: "city" }, orderBy: { capturedAt: "desc" } })
       .catch(() => null),
     // Nu depinde de nimic din batch-ul asta (doar de "insights", deja adus mai
     // sus) - inainte rula separat, dupa tot restul paginii, adaugand inca o
@@ -314,13 +317,13 @@ export default async function AnalyticsPage() {
     const [ageRows, cityRows] = await Promise.all([
       latestAge
         ? prisma.audienceDemographic.findMany({
-            where: { account: { workspaceId: workspace!.id }, dimension: "age", capturedAt: latestAge.capturedAt },
+            where: { account: accountScope, dimension: "age", capturedAt: latestAge.capturedAt },
             orderBy: { percentage: "desc" },
           })
         : Promise.resolve([]),
       latestCity
         ? prisma.audienceDemographic.findMany({
-            where: { account: { workspaceId: workspace!.id }, dimension: "city", capturedAt: latestCity.capturedAt },
+            where: { account: accountScope, dimension: "city", capturedAt: latestCity.capturedAt },
             orderBy: { percentage: "desc" },
             take: 5,
           })

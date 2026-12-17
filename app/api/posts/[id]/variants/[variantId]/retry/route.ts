@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/session";
+import { getCurrentUser, getActiveWorkspaceMember } from "@/lib/session";
 import { publishVariantNow } from "@/lib/publish-orchestrator";
 import { requiresReview } from "@/lib/editorial-format";
 
@@ -14,19 +14,17 @@ export async function POST(
     const { id, variantId } = await params;
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Neautentificat" }, { status: 401 });
+    const member = await getActiveWorkspaceMember(user.userId);
+    if (!member || member.role === "VIEWER") return NextResponse.json({ error: "Nu ai acces la publicare." }, { status: 403 });
 
     const variant = await prisma.postVariant.findUnique({
-      where: { id: variantId },
+      where: { id: variantId, post: { workspaceId: member.workspaceId } },
       include: { post: { include: { variants: { select: { platform: true, mediaUrls: true, publishFormat: true } } } } },
     });
     if (!variant || variant.postId !== id) {
       return NextResponse.json({ error: "Varianta nu a fost găsită" }, { status: 404 });
     }
 
-    const member = await prisma.workspaceMember.findUnique({
-      where: { userId_workspaceId: { userId: user.userId, workspaceId: variant.post.workspaceId } },
-    });
-    if (!member || member.role === "VIEWER") return NextResponse.json({ error: "Nu ai acces la publicare." }, { status: 403 });
     if (variant.post.status === "DRAFT" || variant.post.manualDraft !== null ||
         variant.post.editorialApproval || requiresReview(variant.post.campaignId, variant.post.variants)) {
       return NextResponse.json({ error: "Ciorna necesită aprobare înainte de publicare." }, { status: 409 });

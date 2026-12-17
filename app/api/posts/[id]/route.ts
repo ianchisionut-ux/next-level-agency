@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/session";
+import { getCurrentUser, getActiveWorkspaceMember } from "@/lib/session";
 import { parseManualDraft } from "@/lib/manual-draft";
 import { canApprovePost, makeApproval, validDestination } from "@/lib/editorial-approval";
 import { requiresReview, reviewFormatError } from "@/lib/editorial-format";
@@ -15,18 +15,14 @@ const conflict = () => NextResponse.json(
 );
 
 async function assertAccess(userId: string, postId: string) {
+  const member = await getActiveWorkspaceMember(userId);
+  if (!member) return { post: null, error: NextResponse.json({ error: "Nu ai acces la spațiul activ" }, { status: 403 }) };
   const post = await prisma.post.findUnique({
-    where: { id: postId },
+    where: { id: postId, workspaceId: member.workspaceId },
     include: reviewInclude,
   });
   if (!post) return { post: null, error: NextResponse.json({ error: "Postare inexistentă" }, { status: 404 }) };
 
-  const member = await prisma.workspaceMember.findUnique({
-    where: { userId_workspaceId: { userId, workspaceId: post.workspaceId } },
-  });
-  if (!member) {
-    return { post: null, error: NextResponse.json({ error: "Nu ai acces la această postare" }, { status: 403 }) };
-  }
   return { post, error: null, role: member.role };
 }
 

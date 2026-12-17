@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/session";
+import { getCurrentUser, getActiveWorkspaceMember } from "@/lib/session";
 
 export async function POST(req: NextRequest) {
   try {
@@ -10,10 +10,8 @@ export async function POST(req: NextRequest) {
     const { workspaceId, goal } = await req.json();
     if (!workspaceId) return NextResponse.json({ error: "workspaceId lipsește" }, { status: 400 });
 
-    const member = await prisma.workspaceMember.findUnique({
-      where: { userId_workspaceId: { userId: user.userId, workspaceId } },
-    });
-    if (!member) return NextResponse.json({ error: "Nu ai acces la acest workspace" }, { status: 403 });
+    const member = await getActiveWorkspaceMember(user.userId, workspaceId);
+    if (!member || member.role === "VIEWER") return NextResponse.json({ error: "Nu poți modifica obiectivul în acest spațiu." }, { status: 403 });
 
     const parsedGoal = goal === null || goal === "" ? null : parseInt(goal, 10);
     if (parsedGoal !== null && (isNaN(parsedGoal) || parsedGoal < 0)) {
