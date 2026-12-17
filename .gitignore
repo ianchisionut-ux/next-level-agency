@@ -7,3 +7,5 @@ npm-debug.log*
 .DS_Store
 *.tsbuildinfo
 .vercel/
+.env*
+artifacts/monthly-report-validation/

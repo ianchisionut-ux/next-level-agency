@@ -25,14 +25,25 @@ export async function GET(req: NextRequest) {
     const since = new Date();
     since.setDate(since.getDate() - 30);
 
-    const insights = await prisma.platformInsight.findMany({
-      where: {
-        account: { workspaceId, isActive: true },
-        variant: { post: { workspaceId }, account: { workspaceId, isActive: true } },
-        fetchedAt: { gte: since },
-      },
-      include: { account: true },
-    });
+    const [insights, pageSnapshots] = await Promise.all([
+      prisma.platformInsight.findMany({
+        where: {
+          account: { workspaceId, isActive: true },
+          variant: { post: { workspaceId }, account: { workspaceId, isActive: true } },
+          fetchedAt: { gte: since },
+        },
+        include: { account: true },
+        // Metrics are cumulative snapshots of a post. Count each post once.
+        orderBy: { fetchedAt: "desc" },
+        distinct: ["variantId"],
+      }),
+      prisma.pageInsightSnapshot.findMany({
+        where: { account: { workspaceId, isActive: true } },
+        include: { account: true },
+        orderBy: { capturedAt: "desc" },
+        distinct: ["accountId"],
+      }),
+    ]);
 
     const totalImpressions = insights.reduce((s, i) => s + i.impressions, 0);
     const totalEngagement = insights.reduce((s, i) => s + i.likes + i.comments + i.shares + i.saves, 0);
@@ -93,6 +104,24 @@ export async function GET(req: NextRequest) {
       totalEngagement,
       totalClicks,
       engagementRate,
+      postInsightsAvailable: insights.length > 0,
+      pageStats: pageSnapshots.map(snapshot => {
+        const periodEnd = new Date(snapshot.capturedAt);
+        const periodStart = new Date(periodEnd);
+        periodStart.setDate(periodStart.getDate() - 28);
+        return {
+          name: snapshot.account.accountName,
+          platform: PLATFORM_META[snapshot.account.platform as PlatformKey]?.label ?? snapshot.account.platform,
+          updatedAt: periodEnd.toLocaleString("ro-RO", { timeZone: "Europe/Bucharest" }),
+          periodLabel: `${periodStart.toLocaleDateString("ro-RO")} - ${periodEnd.toLocaleDateString("ro-RO")}`,
+          views: snapshot.views,
+          follows: snapshot.follows,
+          visits: snapshot.visits,
+          interactions: snapshot.interactions,
+          videoViews: snapshot.videoViews,
+          unfollows: snapshot.unfollows,
+        };
+      }),
       platformBreakdown,
       topPosts,
       generatedAt: new Date().toLocaleString("ro-RO"),

@@ -119,6 +119,27 @@ model Workspace {
   campaigns             Campaign[]
   keywordSnapshots      KeywordSnapshot[]
   internalCalendarItems InternalCalendarItem[]
+  googleMarketingConnection WorkspaceGoogleMarketingConnection?
+}
+
+// GA4 and Search Console credentials and explicit property selection belong to one client.
+model WorkspaceGoogleMarketingConnection {
+  workspaceId String @id
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  accessToken String? @db.Text
+  refreshToken String? @db.Text
+  tokenExpiresAt DateTime?
+  scopes String[] @default([])
+  ga4PropertyId String?
+  ga4PropertyName String?
+  searchConsoleSiteUrl String?
+  connectedByUserId String?
+  connectedAt DateTime?
+  revision Int @default(0)
+  oauthNonceHash String?
+  oauthUserId String?
+  oauthExpiresAt DateTime?
+  updatedAt DateTime @updatedAt
 }
 
 model ConnectedAccount {

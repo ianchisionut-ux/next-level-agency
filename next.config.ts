@@ -21,7 +21,10 @@ const nextConfig: NextConfig = {
     ];
   },
   outputFileTracingRoot: process.cwd(),
-  outputFileTracingIncludes: { "/*": ["./prisma/accounting-safety-v13.sql", "./prisma/email-mailbox.sql", "./prisma/mailbox-archive.sql"] },
+  outputFileTracingIncludes: {
+    "/*": ["./prisma/accounting-safety-v13.sql", "./prisma/email-mailbox.sql", "./prisma/mailbox-archive.sql"],
+    "/api/reports/monthly": ["./public/fonts/Geist-Regular.ttf"],
+  },
   turbopack: {
     root: process.cwd(),
   },

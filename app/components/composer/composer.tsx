@@ -892,7 +892,7 @@ function MediaUploader({
           <input
             type="file"
             accept={meta && story ? "image/jpeg,video/mp4,video/quicktime" : meta && mediaUrls.length ? "image/jpeg" : "image/jpeg,image/png,image/webp,video/mp4,video/quicktime"}
-            multiple={meta && !story}
+            multiple={!meta || !story}
             disabled={uploading}
             className="sr-only"
             onChange={(event) => {

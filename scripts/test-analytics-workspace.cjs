@@ -37,6 +37,15 @@ function query(rows, args = {}) {
     const [field, direction] = Object.entries(args.orderBy)[0];
     selected = [...selected].sort((a, b) => (a[field] > b[field] ? 1 : a[field] < b[field] ? -1 : 0) * (direction === "desc" ? -1 : 1));
   }
+  if (args.distinct) {
+    const seen = new Set();
+    selected = selected.filter(row => {
+      const key = JSON.stringify(args.distinct.map(field => row[field]));
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
   return args.take ? selected.slice(0, args.take) : selected;
 }
 
@@ -60,14 +69,18 @@ const insight = (variant, impressions) => ({
 });
 const insights = variants.map((v, index) => insight(v, [100, 200, 9000, 8000][index]));
 insights.push({ ...insight(variants[1], 7000), account: clientAccount, accountId: clientAccount.id });
+insights.push({ ...insight(variants[0], 80), fetchedAt: new Date(+now - 86400000) });
+insights.push({ ...insight(variants[0], 50), fetchedAt: new Date(+now - 40 * 86400000) });
 const snapshots = accounts.map((account, index) => ({
   account, accountId: account.id, capturedAt: now, views: 10 + index,
   follows: 1, visits: 1, interactions: 1, videoViews: null, unfollows: null, failedMetrics: [],
 }));
+snapshots.push({ ...snapshots[0], views: 9999, capturedAt: new Date(+now - 86400000) });
 const demographics = accounts.flatMap(account => ["age", "city"].map(dimension => ({ account, dimension, capturedAt: now, percentage: 100, label: `${account.id}-${dimension}` })));
 let activeWorkspace = "client";
 let workspaceCount = 2;
 let report;
+let suppressPostInsights = false;
 const writes = [];
 const tokensUsed = [];
 const keywordFetches = [];
@@ -75,7 +88,7 @@ const prisma = {
   workspace: { findUnique: ({ where }) => ({ id: where.id, name: where.id }), count: async () => workspaceCount },
   connectedAccount: { findMany: async args => query(accounts, args), findFirst: async args => query(accounts, args)[0] ?? null },
   postVariant: { findMany: async args => query(variants, args), count: async args => query(variants, args).length },
-  platformInsight: { findMany: async args => query(insights, args), create: async ({ data }) => writes.push(data) },
+  platformInsight: { findMany: async args => suppressPostInsights ? [] : query(insights, args), create: async ({ data }) => writes.push(data) },
   pageInsightSnapshot: { findMany: async args => query(snapshots, args) },
   keywordSnapshot: { findMany: async () => [], create: async ({ data }) => writes.push(data) },
   postSentiment: {
@@ -99,6 +112,7 @@ const dependencies = {
   "@/app/components/analytics/export-report-button": { ExportReportButton: noop },
   "@/app/components/analytics/goal-progress": { GoalProgress: noop },
   "@/app/components/analytics/professional-analysis": { ProfessionalAnalysis: noop },
+  "@/app/components/analytics/google-marketing-panel": { GoogleMarketingPanel: noop },
   "@/lib/insights-engine": { generateProfessionalAnalysis: () => [] },
   "@/lib/best-time": { computeBestTimeToPost: async () => [] },
   "@/app/components/ui/page-header": { PageHeader: noop },
@@ -147,9 +161,21 @@ function elements(node, found = []) {
     assert.equal(response.headers.get("cache-control"), "private, no-store");
     assert.equal(report.totalImpressions, expected);
     assert.deepEqual(report.topPosts.map(post => post.title), [title]);
+    assert.equal(report.postInsightsAvailable, true);
+    assert.deepEqual(report.pageStats.map(account => account.name), [workspaceId === "client" ? "Daily Menu" : "Next Level"]);
+    assert.equal(report.pageStats[0].views, workspaceId === "client" ? 10 : 11, "Only the newest page snapshot is exported");
   }
   activeWorkspace = "client";
   assert.equal((await GET({ url: "https://test.invalid/api/reports/monthly?workspaceId=agency" })).status, 403, "A stale PDF link cannot switch the client implicitly");
+  suppressPostInsights = true;
+  snapshots[0].visits = null;
+  snapshots[0].interactions = 0;
+  assert.equal((await GET({ url: "https://test.invalid/api/reports/monthly?workspaceId=client" })).status, 200);
+  assert.equal(report.postInsightsAvailable, false);
+  assert.equal(report.pageStats[0].views, 10, "Page data appears even without any published-post insights");
+  assert.equal(report.pageStats[0].visits, null, "Missing metrics stay unknown");
+  assert.equal(report.pageStats[0].interactions, 0, "Known zero metrics stay zero");
+  suppressPostInsights = false;
 
   const collector = load("lib/insights-collector.ts", dependencies);
   for (const collect of [collector.collectInsights, collector.collectSentiment]) {

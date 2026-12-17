@@ -13,6 +13,7 @@ import { StatCardChart } from "@/app/components/analytics/stat-card-chart";
 import { PlatformIcon } from "@/app/components/ui/platform-icon";
 import { PLATFORM_META, PlatformKey } from "@/lib/platform-meta";
 import { getBusinessPerformance } from "@/lib/google-business-performance";
+import { GoogleMarketingPanel } from "@/app/components/analytics/google-marketing-panel";
 
 export const dynamic = "force-dynamic";
 
@@ -34,16 +35,18 @@ export default async function AnalyticsPage() {
   // suma tuturor.
   const [insights, previousInsights, postsThisPeriod, postsPrevPeriod, keywords, pageSnapshots] = await Promise.all([
     prisma.platformInsight.findMany({
-      where: insightScope,
+      where: { ...insightScope, fetchedAt: { gte: periodStart } },
       include: { account: true },
-      orderBy: { fetchedAt: "asc" },
-      take: 500,
+      orderBy: { fetchedAt: "desc" },
+      distinct: ["variantId"],
     }),
     prisma.platformInsight.findMany({
       where: {
         ...insightScope,
         fetchedAt: { gte: previousPeriodStart, lt: periodStart },
       },
+      orderBy: { fetchedAt: "desc" },
+      distinct: ["variantId"],
     }),
     prisma.postVariant.count({
       where: { ...variantScope, status: "PUBLISHED", publishedAt: { gte: periodStart } },
@@ -426,6 +429,7 @@ export default async function AnalyticsPage() {
         }
       />
 
+      <GoogleMarketingPanel key={workspace.id} workspaceId={workspace.id} workspaceName={workspace.name} />
       <section className="rounded-2xl border border-ink-700 bg-ink-800 p-5 shadow-card">
         <h2 className="font-display font-semibold text-base">Google Business Profile</h2>
         <p className="mt-1 text-xs text-mist-500">Afișări ale profilului, cereri de indicații, clickuri pe apel și pe site · ultimele 28 de zile încheiate</p>
@@ -496,7 +500,7 @@ export default async function AnalyticsPage() {
         />
       </div>
       <p className="text-xs text-mist-500 -mt-2">
-        Graficele mici arată evoluția zilnică din perioada afișată mai jos.
+        Graficele grupează statisticile disponibile după data ultimei colectări pentru fiecare postare.
       </p>
 
       {pageStatsCards.length > 0 ? (

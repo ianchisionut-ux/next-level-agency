@@ -6,6 +6,7 @@ import { PageHeader } from "@/app/components/ui/page-header";
 import { PlatformKey } from "@/lib/platform-meta";
 import { decrypt } from "@/lib/crypto";
 import { getFacebookPageOverview, getInstagramAccountOverview } from "@/lib/publishers/meta";
+import { GoogleMarketingIntegration } from "@/app/components/accounts/google-marketing-integration";
 
 export const dynamic = "force-dynamic";
 
@@ -124,6 +125,7 @@ export default async function AccountsPage({
           overview: overviewByAccountId.get(a.id) ?? null,
         }))}
       />
+      <GoogleMarketingIntegration key={`google-${workspace.id}`} workspaceId={workspace.id} workspaceName={workspace.name} canManage={canManageMeta} />
     </div>
   );
 }
