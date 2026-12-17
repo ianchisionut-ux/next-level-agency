@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PLATFORM_META, PLATFORM_ORDER, PlatformKey } from "@/lib/platform-meta";
 import { PlatformIcon } from "@/app/components/ui/platform-icon";
 import { PlatformPreview } from "@/app/components/composer/platform-preview";
 import { EmojiPicker } from "@/app/components/composer/emoji-picker";
+import { DictationButton } from "@/app/components/composer/dictation-button";
 import { requiresReview, reviewFormatError } from "@/lib/editorial-format";
 import { fromBucharestInput, toBucharestInput } from "@/lib/editorial-time";
 
@@ -143,6 +144,10 @@ export function Composer({
   const [publishFormat, setPublishFormat] = useState<PublishFormat>("POST");
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [dictating, setDictating] = useState(false);
+  const dictatingRef = useRef(false);
+  const sharedTextarea = useRef<HTMLTextAreaElement>(null);
+  const platformTextarea = useRef<HTMLTextAreaElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [tiktokCreator, setTikTokCreator] = useState<TikTokCreatorInfo | null>(null);
   const [tiktokLoading, setTikTokLoading] = useState(false);
@@ -157,6 +162,11 @@ export function Composer({
     isAigc: false,
   });
   const [tiktokConsent, setTikTokConsent] = useState(false);
+
+  function dictationActivity(active: boolean) {
+    dictatingRef.current = active;
+    setDictating(active);
+  }
 
   const tiktokAccount = selected.has("TIKTOK") ? accounts.find((a) => a.platform === "TIKTOK") : undefined;
   useEffect(() => {
@@ -270,7 +280,7 @@ export function Composer({
   }
 
   async function handleSubmit(publishNow: boolean) {
-    if (submitting || uploading || (publishNow && review)) return;
+    if (submitting || uploading || dictatingRef.current || (publishNow && review)) return;
     setError(null);
     if (activePlatforms.length === 0) {
       setError("Alege cel puțin o platformă.");
@@ -579,6 +589,7 @@ export function Composer({
         {useSameContent ? (
           <div className="glass-card rounded-2xl p-5 space-y-3">
             <textarea
+              ref={sharedTextarea}
               value={sharedContent}
               onChange={(e) => setSharedContent(e.target.value)}
               placeholder={story ? "Notă internă pentru Story (opțional)" : "Ce vrei să comunici?"}
@@ -588,6 +599,9 @@ export function Composer({
             {!story && <CharCounts content={sharedContent} platforms={activePlatforms} />}
             <div className="flex flex-wrap items-center gap-2">
               <EmojiPicker onSelect={(emoji) => insertIntoActiveContent(emoji)} />
+              <DictationButton key={`${workspaceId}:shared`} textareaRef={sharedTextarea}
+                onTextChange={update => setSharedContent(current => update(current))}
+                onActiveChange={dictationActivity} disabled={submitting || uploading} />
               <MediaUploader
                 mediaUrls={sharedMedia}
                 onUpload={(f) => handleUpload(f, "shared")}
@@ -619,6 +633,7 @@ export function Composer({
             {activeTab && (
               <div className="p-5 space-y-3">
                 <textarea
+                  ref={platformTextarea}
                   value={getVariant(activeTab).content}
                   onChange={(e) => updateVariant(activeTab, { content: e.target.value })}
                   placeholder={story ? "Notă internă pentru Story (opțional)" : `Text pentru ${PLATFORM_META[activeTab].label}…`}
@@ -628,6 +643,12 @@ export function Composer({
                 {!story && <CharCounts content={getVariant(activeTab).content} platforms={[activeTab]} />}
                 <div className="flex flex-wrap items-center gap-2">
                   <EmojiPicker onSelect={(emoji) => insertIntoActiveContent(emoji)} />
+                  <DictationButton key={`${workspaceId}:${activeTab}`} textareaRef={platformTextarea}
+                    onTextChange={update => setPerPlatform(current => {
+                      const variant = current[activeTab] ?? { content: "", mediaUrls: [], scheduledAt: "" };
+                      return { ...current, [activeTab]: { ...variant, content: update(variant.content) } };
+                    })}
+                    onActiveChange={dictationActivity} disabled={submitting || uploading} />
                   <MediaUploader
                     mediaUrls={getVariant(activeTab).mediaUrls}
                     onUpload={(f) => handleUpload(f, activeTab)}
@@ -772,7 +793,7 @@ export function Composer({
         <div className="flex gap-3">
           <button
             onClick={() => handleSubmit(false)}
-            disabled={submitting || uploading || mixedDestinations}
+            disabled={submitting || uploading || dictating || mixedDestinations}
             className="flex-1 rounded-xl border border-ink-600 hover:border-ink-500 active:scale-[0.98] text-mist-100 text-sm font-medium py-3 transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
             {submitting && <ButtonSpinner />}
@@ -780,13 +801,14 @@ export function Composer({
           </button>
           {!review && <button
             onClick={() => handleSubmit(true)}
-            disabled={submitting || uploading}
+            disabled={submitting || uploading || dictating}
             className="flex-1 rounded-xl bg-signal hover:bg-signal-bright active:scale-[0.98] shadow-floating text-white text-sm font-medium py-3 transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
             {submitting && <ButtonSpinner />}
             Publică acum
           </button>}
         </div>
+        {dictating && <p role="status" className="text-xs text-mist-500">Oprește dictarea înainte să salvezi sau să publici textul.</p>}
       </div>
 
       {/* Preview live */}

@@ -29,6 +29,11 @@ function fixture(campaignId = null) {
   const { Composer } = load("app/components/composer/composer.tsx", {
     react: {
       useEffect() {}, useMemo: fn => fn(),
+      useRef(initial) {
+        const n = index++;
+        if (!(n in state)) state[n] = { current: initial };
+        return state[n];
+      },
       useState(initial) {
         const n = index++;
         if (!(n in state)) state[n] = typeof initial === "function" ? initial() : initial;
@@ -43,6 +48,7 @@ function fixture(campaignId = null) {
     "@/app/components/ui/platform-icon": { PlatformIcon: () => null },
     "@/app/components/composer/platform-preview": { PlatformPreview: () => null },
     "@/app/components/composer/emoji-picker": { EmojiPicker: () => null },
+    "@/app/components/composer/dictation-button": { DictationButton: () => null },
     "@vercel/blob/client": { upload: async name => ({ url: "https://example.test/" + name }) },
   }, async (url, opts) => {
     requests.push([url, JSON.parse(opts.body)]);
@@ -64,6 +70,7 @@ function fixture(campaignId = null) {
     (n.props["aria-label"] === label || [n.props.children].flat().includes(label)));
   return {
     button, requests, routes,
+    microphone: () => find(n => n.type.name === "DictationButton"),
     date: value => find(n => n.props.id === "compose-schedule").onChange({ target: { value } }),
     upload: (...names) => find(n => n.type.name === "MediaUploader").onUpload(names.map(name => ({ name, type: "image/jpeg" }))),
     save: () => button("Salvează ciorna și verifică").onClick(),
@@ -108,5 +115,15 @@ function fixture(campaignId = null) {
   assert.equal(campaign.button("Publică acum"), undefined);
   await campaign.save();
   assert.deepEqual(campaign.requests[0][1].variants.map(v => v.platform), ["FACEBOOK", "INSTAGRAM"]);
+  const voice = fixture();
+  voice.microphone().onTextChange(current => current + "Text dictat în română.");
+  voice.microphone().onActiveChange(true);
+  assert.equal(voice.button("Salvează ca ciornă").disabled, true);
+  assert.equal(voice.button("Publică acum").disabled, true);
+  await voice.button("Salvează ca ciornă").onClick();
+  assert.equal(voice.requests.length, 0, "The submit handler also blocks while dictation is active");
+  voice.microphone().onActiveChange(false);
+  await voice.button("Salvează ca ciornă").onClick();
+  assert.ok(voice.requests[0][1].variants.every(v => v.content === "Text dictat în română."));
   console.log("Composer approval tests passed. No network or database access.");
 })().catch(err => { console.error(err); process.exitCode = 1; });

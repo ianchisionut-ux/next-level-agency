@@ -9,3 +9,4 @@ npm-debug.log*
 .vercel/
 .env*
 artifacts/monthly-report-validation/
+.campaign-import-task/
