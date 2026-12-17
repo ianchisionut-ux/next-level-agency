@@ -48,18 +48,48 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Neautentificat" }, { status: 401 });
 
-    const { error, role } = await assertAccess(user.userId, id);
+    const { post, error, role } = await assertAccess(user.userId, id);
     if (error) return error;
     if (role === "VIEWER") return NextResponse.json({ error: "Ai acces doar pentru citire." }, { status: 403 });
 
-    // Postarile publicate raman pe platformele sociale. Aici stergem doar
-    // evidenta locala si datele analitice dependente din NextLevel.
-    await prisma.$transaction([
-      prisma.postSentiment.deleteMany({ where: { variant: { postId: id } } }),
-      prisma.platformInsight.deleteMany({ where: { variant: { postId: id } } }),
-      prisma.postVariant.deleteMany({ where: { postId: id } }),
-      prisma.post.delete({ where: { id } }),
-    ]);
+    const result = await prisma.$transaction(async tx => {
+      // The scheduler first claims this Post row. Holding its lock means either
+      // its claim wins and deletion stops, or deletion cancels it before it can
+      // claim a scheduled revision. Lock variants too: manual retries claim a
+      // variant directly and must not race deletion while sending to a provider.
+      const locked = await tx.$queryRaw<Array<{ status: string; updatedAt: Date }>>(Prisma.sql`
+        SELECT "status", "updatedAt" FROM "Post"
+        WHERE "id" = ${id} AND "workspaceId" = ${post.workspaceId}
+        FOR UPDATE
+      `);
+      if (!locked.length) return "missing";
+      if (locked[0].status === "PUBLISHING") return "publishing";
+      if (locked[0].status !== post.status || locked[0].updatedAt.getTime() !== post.updatedAt.getTime()) return "changed";
+
+      const variants = await tx.$queryRaw<Array<{ status: string }>>(Prisma.sql`
+        SELECT "status" FROM "PostVariant" WHERE "postId" = ${id}
+        ORDER BY "id" FOR UPDATE
+      `);
+      if (variants.some(variant => variant.status === "PUBLISHING")) return "publishing";
+
+      const cancelled = await tx.post.updateMany({
+        where: { id, workspaceId: post.workspaceId, status: post.status, updatedAt: post.updatedAt },
+        data: { status: "DRAFT", scheduledAt: null, editorialApproval: Prisma.DbNull },
+      });
+      if (!cancelled.count) return "changed";
+
+      // Published posts remain on social platforms; delete only local history.
+      await tx.postSentiment.deleteMany({ where: { variant: { postId: id } } });
+      await tx.platformInsight.deleteMany({ where: { variant: { postId: id } } });
+      await tx.postVariant.deleteMany({ where: { postId: id } });
+      await tx.post.delete({ where: { id, workspaceId: post.workspaceId } });
+      return "deleted";
+    });
+    if (result === "publishing") {
+      return NextResponse.json({ error: "Postarea se publică acum. Așteaptă finalizarea și reîncarcă pagina înainte de ștergere." }, { status: 409 });
+    }
+    if (result === "changed") return conflict();
+    if (result === "missing") return NextResponse.json({ error: "Postare inexistentă" }, { status: 404 });
     return NextResponse.json({ success: true });
   } catch (err) {
     console.error("Eroare la stergerea postarii:", err);

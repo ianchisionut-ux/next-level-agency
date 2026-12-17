@@ -17,7 +17,7 @@ export default function LegalPage({
         <section className="nl-band-tint py-16 text-center">
           <div className="mx-auto max-w-3xl px-6">
             <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">{title}</h1>
-            <p className="mt-3 text-xs text-white/40">Ultima actualizare: {updated}</p>
+            <p className="mt-3 text-xs text-[var(--nl-color-text-secondary)]">Ultima actualizare: {updated}</p>
           </div>
         </section>
 

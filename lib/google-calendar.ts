@@ -11,7 +11,6 @@ export const GOOGLE_CALENDAR_STATE_COOKIE = "signal_google_calendar_oauth_state"
 const GOOGLE_CALENDAR_SCOPES = [
   "openid",
   "email",
-  "https://www.googleapis.com/auth/calendar.events",
   "https://www.googleapis.com/auth/calendar.app.created",
 ];
 
@@ -63,8 +62,8 @@ export function getGoogleCalendarAuthUrl(state: string) {
     redirect_uri: calendarRedirectUri(),
     response_type: "code",
     access_type: "offline",
-    prompt: "consent",
-    include_granted_scopes: "true",
+    prompt: "consent select_account",
+    include_granted_scopes: "false",
     scope: GOOGLE_CALENDAR_SCOPES.join(" "),
     state,
   });

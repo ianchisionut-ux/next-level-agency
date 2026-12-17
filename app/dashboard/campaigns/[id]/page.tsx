@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { getActiveWorkspace } from "@/lib/session";
+import { getCurrentUser, getActiveWorkspaceMember } from "@/lib/session";
 import { redirect, notFound } from "next/navigation";
 import Link from "next/link";
 import { PlatformIcon } from "@/app/components/ui/platform-icon";
@@ -7,6 +7,7 @@ import { PlatformKey } from "@/lib/platform-meta";
 import { parseManualDraft } from "@/lib/manual-draft";
 import { DraftThumbnail } from "@/app/components/calendar/draft-thumbnail";
 import { editorialCalendarHref } from "@/lib/editorial-calendar";
+import { DeletePostButton } from "@/app/components/posts/delete-post-button";
 
 export const dynamic = "force-dynamic";
 
@@ -21,8 +22,12 @@ const STATUS_LABELS: Record<string, string> = {
 
 export default async function CampaignDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const workspace = await getActiveWorkspace();
-  if (!workspace) redirect("/login");
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  const member = await getActiveWorkspaceMember(user.userId);
+  if (!member) redirect("/login");
+  const workspace = member.workspace;
+  const canDelete = member.role !== "VIEWER";
 
   // Ambele interogări se limitează la spațiul activ.
   const [campaign, posts] = await Promise.all([
@@ -140,12 +145,14 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
         ) : (
           <div className="divide-y divide-ink-700">
             {posts.map((post) => (
-              <Link
+              <div
                 key={post.id}
-                href={`/dashboard/posts/${post.id}`}
-                className="flex items-center justify-between px-5 py-4 hover:bg-ink-900/50 transition-colors"
+                className="flex flex-wrap items-center justify-between gap-x-3 px-5 hover:bg-ink-900/50 transition-colors"
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <Link
+                  href={`/dashboard/posts/${post.id}`}
+                  className="flex min-w-0 flex-1 basis-64 items-center gap-3 py-4"
+                >
                   {post.status === "DRAFT" && (
                     <DraftThumbnail url={post.variants[0]?.mediaUrls[0] ?? parseManualDraft(post.manualDraft)?.mediaUrls[0]} />
                   )}
@@ -169,11 +176,19 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
                       </time>
                     )}
                   </div>
+                </Link>
+                <div className="flex shrink-0 items-center gap-2 py-2">
+                  <span className="rounded-full bg-ink-700 px-2.5 py-1 text-[11px] text-mist-300">
+                    {STATUS_LABELS[post.status] ?? post.status}
+                  </span>
+                  {canDelete && (
+                    <DeletePostButton
+                      postId={post.id}
+                      title={post.title || post.variants[0]?.content.slice(0, 60) || "Postare fără titlu"}
+                    />
+                  )}
                 </div>
-                <span className="shrink-0 ml-3 rounded-full bg-ink-700 px-2.5 py-1 text-[11px] text-mist-300">
-                  {STATUS_LABELS[post.status] ?? post.status}
-                </span>
-              </Link>
+              </div>
             ))}
           </div>
         )}

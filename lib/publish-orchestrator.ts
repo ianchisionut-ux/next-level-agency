@@ -184,5 +184,7 @@ async function recomputePostStatus(postId: string) {
   const allFailed = variants.every((v) => v.status === "FAILED");
 
   const status = allPublished ? "PUBLISHED" : allFailed ? "FAILED" : "PARTIALLY_PUBLISHED";
-  await prisma.post.update({ where: { id: postId }, data: { status } });
+  // A finished manual retry can race deletion of the local published history
+  // after reading its variants. A deleted post has no status left to recompute.
+  await prisma.post.updateMany({ where: { id: postId }, data: { status } });
 }

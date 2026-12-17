@@ -1,91 +1,37 @@
 import { NextRequest, NextResponse } from "next/server";
-import { exchangeGoogleCode, listBusinessAccounts, listBusinessLocations } from "@/lib/oauth/google";
-import { encrypt } from "@/lib/crypto";
-import { prisma } from "@/lib/prisma";
+import { exchangeGoogleCode, encodeGoogleBusinessState, googleBusinessCookieOptions, readGoogleBusinessState, GOOGLE_BUSINESS_SCOPES, GOOGLE_BUSINESS_STATE_COOKIE, GOOGLE_BUSINESS_SELECTION_COOKIE } from "@/lib/oauth/google";
+import { consumeGoogleBusinessAttempt, deleteGoogleBusinessAttempt, getGoogleBusinessOwnerContext, stageGoogleBusinessSelection } from "@/lib/google-business-oauth-state";
+
+export const maxDuration = 60;
 
 export async function GET(req: NextRequest) {
-  const { searchParams } = new URL(req.url);
-  const code = searchParams.get("code");
-  const stateRaw = searchParams.get("state");
-  const oauthError = searchParams.get("error");
-
-  const redirectBase = new URL("/dashboard/accounts", req.url);
-
-  if (oauthError) {
-    redirectBase.searchParams.set("error", oauthError);
-    return NextResponse.redirect(redirectBase);
-  }
-  if (!code || !stateRaw) {
-    redirectBase.searchParams.set("error", "Lipsesc parametrii OAuth");
-    return NextResponse.redirect(redirectBase);
-  }
-
+  const state = readGoogleBusinessState(req.cookies.get(GOOGLE_BUSINESS_STATE_COOKIE)?.value, req.nextUrl.searchParams.get("state"));
+  const target = new URL("/dashboard/accounts", state?.redirectUri ?? req.url);
+  let claimed = false;
   try {
-    const { workspaceId } = JSON.parse(Buffer.from(stateRaw, "base64url").toString());
-
-    const tokens = await exchangeGoogleCode(code);
-    if (!tokens.refresh_token) {
-      redirectBase.searchParams.set(
-        "error",
-        "Google nu a returnat refresh token. Deconectează accesul aplicației din contul Google și încearcă din nou."
-      );
-      return NextResponse.redirect(redirectBase);
+    if (!state) throw new Error("Invalid Google OAuth state");
+    const owner = await getGoogleBusinessOwnerContext(state.workspaceId);
+    if (owner.userId !== state.userId) throw new Error("Wrong OAuth session");
+    const code = req.nextUrl.searchParams.get("code");
+    if (req.nextUrl.searchParams.has("error") || !code || code.length > 4096) throw new Error("Authorization not completed");
+    await consumeGoogleBusinessAttempt(state);
+    claimed = true;
+    const tokens = await exchangeGoogleCode(code, state);
+    if (!tokens.refresh_token || (tokens.scope && !tokens.scope.split(/\s+/).includes(GOOGLE_BUSINESS_SCOPES[0]))) {
+      throw new Error("Google did not grant offline Business Profile access");
     }
-    const expiresAt = new Date(Date.now() + tokens.expires_in * 1000);
-
-    const accounts = await listBusinessAccounts(tokens.access_token);
-    if (accounts.length === 0) {
-      redirectBase.searchParams.set("error", "Nu ai niciun cont Google Business Profile");
-      return NextResponse.redirect(redirectBase);
-    }
-
-    let connectedCount = 0;
-
-    for (const account of accounts) {
-      const locations = await listBusinessLocations(account.name, tokens.access_token);
-
-      for (const location of locations) {
-        await prisma.connectedAccount.upsert({
-          where: {
-            workspaceId_platform_externalId: {
-              workspaceId,
-              platform: "GOOGLE_BUSINESS",
-              externalId: location.name,
-            },
-          },
-          update: {
-            accountName: location.title,
-            accessToken: encrypt(tokens.access_token),
-            refreshToken: encrypt(tokens.refresh_token),
-            tokenExpiresAt: expiresAt,
-            isActive: true,
-          },
-          create: {
-            workspaceId,
-            platform: "GOOGLE_BUSINESS",
-            externalId: location.name,
-            accountName: location.title,
-            accessToken: encrypt(tokens.access_token),
-            refreshToken: encrypt(tokens.refresh_token),
-            tokenExpiresAt: expiresAt,
-          },
-        });
-        connectedCount++;
-      }
-    }
-
-    if (connectedCount === 0) {
-      redirectBase.searchParams.set("error", "Contul Google Business nu are nicio locație vizibilă");
-      return NextResponse.redirect(redirectBase);
-    }
-
-    redirectBase.searchParams.set("connected", String(connectedCount));
-    return NextResponse.redirect(redirectBase);
-  } catch (err) {
-    redirectBase.searchParams.set(
-      "error",
-      err instanceof Error ? err.message : "Eroare necunoscuta la conectare"
-    );
-    return NextResponse.redirect(redirectBase);
+    const selection = await stageGoogleBusinessSelection(state, { ...tokens, refresh_token: tokens.refresh_token });
+    const response = NextResponse.redirect(new URL("/dashboard/accounts/google", state.redirectUri));
+    response.headers.set("Cache-Control", "private, no-store");
+    response.cookies.delete(GOOGLE_BUSINESS_STATE_COOKIE);
+    response.cookies.set(GOOGLE_BUSINESS_SELECTION_COOKIE, encodeGoogleBusinessState(selection), googleBusinessCookieOptions);
+    return response;
+  } catch {
+    if (state && claimed) await deleteGoogleBusinessAttempt(state).catch(() => {});
+    target.searchParams.set("error", "Conectarea Google Business a expirat, spațiul activ s-a schimbat sau accesul nu a fost confirmat. Reia conectarea și acordă permisiunile solicitate.");
+    const response = NextResponse.redirect(target);
+    response.headers.set("Cache-Control", "private, no-store");
+    response.cookies.delete(GOOGLE_BUSINESS_STATE_COOKIE);
+    return response;
   }
 }

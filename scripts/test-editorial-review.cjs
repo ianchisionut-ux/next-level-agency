@@ -26,7 +26,7 @@ const db = {
     findMany: ({ where }) => post.status === where.status && post.scheduledAt <= where.scheduledAt.lte ? [structuredClone(post)] : [],
     updateMany({ where, data }) {
       assert.equal(where.id, post.id);
-      if (where.status !== post.status) return { count: 0 };
+      if (where.status !== undefined && where.status !== post.status) return { count: 0 };
       if (where.updatedAt) assert.deepEqual(where.updatedAt, post.updatedAt);
       Object.assign(post, data);
       return { count: 1 };

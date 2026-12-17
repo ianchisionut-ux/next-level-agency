@@ -21,13 +21,15 @@ export async function ensureFreshToken(account: ConnectedAccount): Promise<strin
 
   switch (account.platform) {
     case "GOOGLE_BUSINESS": {
+      if (!account.isActive) throw new Error("Contul Google Business a fost deconectat.");
       if (!account.refreshToken) return currentToken; // nimic de facut fara refresh token
       const refreshed = await refreshGoogleToken(decrypt(account.refreshToken));
       const expiresAt = new Date(Date.now() + refreshed.expires_in * 1000);
-      await prisma.connectedAccount.update({
-        where: { id: account.id },
+      const saved = await prisma.connectedAccount.updateMany({
+        where: { id: account.id, isActive: true, accessToken: account.accessToken, refreshToken: account.refreshToken },
         data: { accessToken: encrypt(refreshed.access_token), tokenExpiresAt: expiresAt },
       });
+      if (saved.count !== 1) throw new Error("Conexiunea Google Business s-a modificat. Reîncarcă pagina clientului.");
       return refreshed.access_token;
     }
 

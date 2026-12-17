@@ -58,6 +58,7 @@ model User {
   calendarItemsAuthored    InternalCalendarItem[]    @relation("CalendarAuthor")
   calendarItemsAssigned    InternalCalendarItem[]    @relation("CalendarAssignee")
   googleCalendarConnection GoogleCalendarConnection?
+  googleBusinessOAuthAttempts GoogleBusinessOAuthAttempt[]
 }
 
 model WorkspaceMember {
@@ -120,6 +121,21 @@ model Workspace {
   keywordSnapshots      KeywordSnapshot[]
   internalCalendarItems InternalCalendarItem[]
   googleMarketingConnection WorkspaceGoogleMarketingConnection?
+  googleBusinessOAuthAttempts GoogleBusinessOAuthAttempt[]
+}
+
+// Short-lived OAuth authorizations and encrypted credentials awaiting explicit location selection.
+model GoogleBusinessOAuthAttempt {
+  nonceHash String @id
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspaceId String
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  phase String @default("AUTHORIZING")
+  accessToken String? @db.Text
+  refreshToken String? @db.Text
+  tokenExpiresAt DateTime?
 }
 
 // GA4 and Search Console credentials and explicit property selection belong to one client.

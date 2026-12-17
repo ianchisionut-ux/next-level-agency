@@ -16,16 +16,18 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
     });
     if (!member) return NextResponse.json({ error: "Nu ai acces la acest cont" }, { status: 403 });
 
-    if (account.platform === "FACEBOOK" || account.platform === "INSTAGRAM") {
+    if (account.platform === "FACEBOOK" || account.platform === "INSTAGRAM" || account.platform === "GOOGLE_BUSINESS") {
       const workspace = await getActiveWorkspace();
       if (member.role !== "OWNER" || workspace?.id !== account.workspaceId) {
-        return NextResponse.json({ error: "Contul Meta poate fi deconectat doar de proprietarul spațiului activ." }, { status: 403 });
+        return NextResponse.json({ error: "Contul poate fi deconectat doar de proprietarul spațiului activ." }, { status: 403 });
       }
     }
 
     await prisma.connectedAccount.update({
       where: { id },
-      data: { isActive: false },
+      data: account.platform === "GOOGLE_BUSINESS"
+        ? { isActive: false, accessToken: "", refreshToken: null, tokenExpiresAt: null }
+        : { isActive: false },
     });
     return NextResponse.json({ success: true });
   } catch (err) {

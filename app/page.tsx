@@ -8,6 +8,7 @@ import HomeHero from "@/components/HomeHero";
 import HomeMotion from "@/components/HomeMotion";
 import HomeServices from "@/components/HomeServices";
 import HomeProcess from "@/components/HomeProcess";
+import SignalOverview from "@/components/SignalOverview";
 import JsonLd from "@/components/JsonLd";
 import { businessSchema, DEFAULT_DESCRIPTION, pageMetadata } from "@/lib/seo";
 import { trustedBy, siteConfig } from "@/lib/data";
@@ -35,6 +36,7 @@ export default async function HomePage() {
       <WebDevelopment projects={projects} descriptions={projectDescriptions} />
       <HomeServices />
       <HomeProcess />
+      <SignalOverview />
       <section className="nl-faq" aria-labelledby="faq-title"><div className="nl-section-shell nl-faq-layout">
         <div><p className="nl-eyebrow">Să clarificăm lucrurile</p><h2 id="faq-title">Întrebări despre proiectul tău digital</h2><p className="nl-faq-intro">Ai o idee, dar nu știi de unde să începi? Începem cu ce contează pentru afacerea ta.</p><Link href="/chestionar-audit" className="nl-text-link">Spune-ne despre proiect</Link></div>
         <div className="nl-faq-list">

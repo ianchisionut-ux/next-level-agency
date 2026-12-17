@@ -1,28 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getGoogleAuthUrl } from "@/lib/oauth/google";
-import { getActiveWorkspace } from "@/lib/session";
+import { createGoogleBusinessState, encodeGoogleBusinessState, getGoogleAuthUrl, googleBusinessCookieOptions, GOOGLE_BUSINESS_STATE_COOKIE, GOOGLE_BUSINESS_SELECTION_COOKIE } from "@/lib/oauth/google";
+import { createGoogleBusinessAttempt, getGoogleBusinessOwnerContext } from "@/lib/google-business-oauth-state";
 
 export async function GET(req: NextRequest) {
   try {
-    const workspace = await getActiveWorkspace();
-    if (!workspace) {
-      return NextResponse.redirect(new URL("/login", req.url));
-    }
-
-    if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET || !process.env.GOOGLE_REDIRECT_URI) {
-      const redirectBase = new URL("/dashboard/accounts", req.url);
-      redirectBase.searchParams.set(
-        "error",
-        "Google Business nu este configurat încă. Lipsesc variabilele de mediu GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / GOOGLE_REDIRECT_URI."
-      );
-      return NextResponse.redirect(redirectBase);
-    }
-
-    const state = Buffer.from(JSON.stringify({ workspaceId: workspace.id })).toString("base64url");
-    return NextResponse.redirect(getGoogleAuthUrl(state));
-  } catch (err) {
+    const owner = await getGoogleBusinessOwnerContext();
+    const state = createGoogleBusinessState(owner.userId, owner.workspaceId);
+    await createGoogleBusinessAttempt(state);
+    const response = NextResponse.redirect(getGoogleAuthUrl(state));
+    response.headers.set("Cache-Control", "private, no-store");
+    response.cookies.set(GOOGLE_BUSINESS_STATE_COOKIE, encodeGoogleBusinessState(state), googleBusinessCookieOptions);
+    response.cookies.delete(GOOGLE_BUSINESS_SELECTION_COOKIE);
+    return response;
+  } catch {
     const redirectBase = new URL("/dashboard/accounts", req.url);
-    redirectBase.searchParams.set("error", err instanceof Error ? err.message : "Eroare la conectare");
-    return NextResponse.redirect(redirectBase);
+    redirectBase.searchParams.set("error", "Nu am putut porni conectarea Google Business. Verifică spațiul activ și drepturile de proprietar, apoi încearcă din nou.");
+    const response = NextResponse.redirect(redirectBase);
+    response.headers.set("Cache-Control", "private, no-store");
+    return response;
   }
 }
