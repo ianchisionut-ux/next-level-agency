@@ -17,7 +17,7 @@ export interface PostPreviewData {
   manualDraft?: { platform: string; content: string; mediaUrls: string[] } | null;
 }
 
-const HOVER_DELAY = 1500;
+const HOVER_DELAY = 1000;
 const PREVIEW_EVENT = "signal:post-preview-open";
 
 /** A regular navigation link; hovering previews only data already authorized by the server page. */
@@ -117,7 +117,7 @@ export function PostPreviewLink({ post, children, className, draggable, onDragSt
   return <>
     <Link ref={link} href={`/dashboard/posts/${post.id}`} className={className}
       aria-haspopup="dialog" aria-expanded={!!position} aria-controls={position ? id : undefined}
-      aria-keyshortcuts="Shift+Enter" aria-description="Ține cursorul nemișcat 1,5 secunde pentru previzualizare sau apasă Shift+Enter."
+      aria-keyshortcuts="Shift+Enter" aria-description="Ține cursorul nemișcat 1 secundă pentru previzualizare sau apasă Shift+Enter."
       draggable={draggable}
       onDragStart={event => { close(); onDragStart?.(event); }} onDragEnd={onDragEnd}
       onPointerEnter={event => {
