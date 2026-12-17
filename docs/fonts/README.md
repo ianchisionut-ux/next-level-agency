@@ -1,4 +1,25 @@
-# Public Inter subset
+# Global Manrope
+
+Manrope is the shared family for the public website and Signal: body copy,
+headings, controls, tables and UI figures. The root layout loads the local
+variable WOFF2 through `next/font/local` with `display: swap` and preload.
+Next.js emits a content-hashed immutable asset, with no runtime Google Fonts
+request. `--font-sans`, `--font-display` and the existing numeric UI alias
+`--font-mono` all resolve to Manrope. Actual `code`, `pre`, `kbd` and `samp`
+retain a technical system monospace stack.
+
+The complete variable face is 53,684 bytes and supports weights 200–800,
+including Romanian modern and historical diacritics. The
+[manifest](manrope-variable.json) records official source and output hashes,
+coverage checks and the public asset. The original source is the
+[Google Fonts Manrope variable](https://github.com/google/fonts/tree/main/ofl/manrope),
+distributed with [SIL OFL 1.1](OFL-Manrope.txt). Only the container was converted
+from TTF to WOFF2; no glyph outlines or font features were subset or altered.
+
+The old public-only Inter override is no longer active. Its files and
+reproduction notes below are retained for existing artifacts and history.
+
+## Historical public Inter subset
 
 `NextLevelLatin` is a renamed derivative of Inter 4.001, built from the pinned
 Google Fonts source and licensed under the included [SIL OFL 1.1](OFL-Inter.txt).

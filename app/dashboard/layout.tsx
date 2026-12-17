@@ -3,6 +3,7 @@ import { Sidebar } from "@/app/components/ui/sidebar";
 import { getCurrentUser, getActiveWorkspace, getUserWorkspaces, isSuperAdmin } from "@/lib/session";
 import { ToastProvider } from "@/app/components/ui/toast";
 import { prisma } from "@/lib/prisma";
+import "@/app/dashboard-design.css";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser();
@@ -50,16 +51,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   return (
     <ToastProvider>
-    <div className="min-h-screen bg-ink-900 relative overflow-hidden print:bg-white print:overflow-visible">
-      {/* Pete decorative, blurate, in fundal - dau adancime reala efectului
-          de sticla al cardurilor. Blur redus (60-70px, nu 110-120px) - blur
-          radius mare pe elemente mari costa vizibil la randare. */}
-      <div className="pointer-events-none fixed inset-0 overflow-hidden print:hidden">
-        <div className="absolute -top-32 left-1/4 h-[420px] w-[420px] rounded-full bg-signal/15 blur-[70px]" />
-        <div className="absolute top-1/3 -right-24 h-[380px] w-[380px] rounded-full bg-state-success/10 blur-[70px]" />
-        <div className="absolute bottom-0 left-1/3 h-[320px] w-[320px] rounded-full bg-signal/10 blur-[60px]" />
-      </div>
-
+    <div className="signal-dashboard min-h-screen bg-ink-900 relative overflow-hidden print:bg-white print:overflow-visible">
       <div className="print:hidden">
         <Sidebar
           workspaces={workspaces.map((w) => ({ id: w.id, name: w.name, role: w.role }))}
@@ -68,8 +60,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
           isSuperAdmin={superAdmin}
         />
       </div>
-      <div className="pt-14 lg:pt-0 lg:ml-60 print:ml-0 print:pt-0">
-        <div key={activeWorkspace.id} className="max-w-[1600px] mx-auto px-4 py-6 sm:px-8 sm:py-8 text-mist-100 print:max-w-none print:p-0 print:text-black">{children}</div>
+      <div className="signal-dashboard-main min-w-0 pt-14 lg:pt-0 print:ml-0 print:pt-0">
+        <div key={activeWorkspace.id} className="signal-workspace-content w-full min-w-0 px-3 py-5 sm:px-5 sm:py-6 lg:px-6 text-mist-100 print:max-w-none print:p-0 print:text-black">{children}</div>
       </div>
     </div>
     </ToastProvider>

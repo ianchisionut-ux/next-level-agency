@@ -29,7 +29,7 @@
 }
 
 @theme {
-  --font-sans: var(--font-nextlevel-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-nextlevel-manrope), ui-sans-serif, system-ui, sans-serif;
 
   /* Shared brand tokens, exposed as Tailwind's existing role names. */
   --color-ink: var(--nl-color-dark);
@@ -154,8 +154,8 @@ body {
   --color-state-error: #DC2626;
   --color-state-pending: #6B7280;
 
-  --font-display: var(--font-nextlevel-display), sans-serif;
-  --font-mono: var(--font-nextlevel-mono), monospace;
+  --font-display: var(--font-nextlevel-manrope), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-nextlevel-manrope), ui-sans-serif, system-ui, sans-serif;
 
   /* Umbre gen "Material Dashboard" - straturi multiple, mai profunde decât
      o umbra plata standard, pentru senzatia de card "ridicat" de pe fundal. */

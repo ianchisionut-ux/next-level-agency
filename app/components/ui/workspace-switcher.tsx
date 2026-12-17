@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -13,9 +13,11 @@ export interface WorkspaceOption {
 export function WorkspaceSwitcher({
   workspaces,
   activeId,
+  compact = false,
 }: {
   workspaces: WorkspaceOption[];
   activeId: string;
+  compact?: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -24,6 +26,15 @@ export function WorkspaceSwitcher({
   const [switching, setSwitching] = useState(false);
   const [switchError, setSwitchError] = useState("");
   const active = workspaces.find((w) => w.id === activeId) ?? workspaces[0];
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { setOpen(false); trigger.current?.focus(); }
+    };
+    document.addEventListener("keydown", dismiss);
+    return () => document.removeEventListener("keydown", dismiss);
+  }, [open]);
 
   async function switchTo(id: string) {
     if (switching) return;
@@ -66,23 +77,30 @@ export function WorkspaceSwitcher({
   }
 
   return (
-    <div className="relative">
+    <div className="signal-workspace-switcher relative" data-compact={compact}>
       <button
+        ref={trigger}
+        type="button"
+        title={`Schimbă clientul · ${active?.name ?? "Spațiu de lucru"}`}
+        aria-label={`Schimbă clientul · ${active?.name ?? "Spațiu de lucru"}`}
+        aria-expanded={open}
+        aria-haspopup="dialog"
         disabled={switching}
         onClick={() => setOpen((v) => !v)}
         className="w-full flex items-center justify-between rounded-lg px-2.5 py-2 text-left hover:bg-nav-bg-hover transition-colors"
       >
-        <div className="min-w-0">
+        <span className="signal-workspace-initial" aria-hidden="true">{(active?.name ?? "S").slice(0, 2).toLocaleUpperCase("ro-RO")}</span>
+        <div className="signal-workspace-label min-w-0">
           <p className="text-sm font-medium text-nav-text truncate">{active?.name ?? "Spațiu de lucru"}</p>
           <p className="text-xs text-nav-text-muted">{roleLabel(active?.role)}</p>
         </div>
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8A8F9C" strokeWidth="2">
+        <svg className="signal-workspace-chevron shrink-0" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8A8F9C" strokeWidth="2">
           <path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
 
       {open && (
-        <div className="absolute left-0 right-0 top-full mt-1 rounded-xl border border-nav-border-strong bg-nav-bg shadow-card z-20 overflow-hidden">
+        <div role="dialog" aria-label="Alege clientul" className="signal-workspace-popup absolute left-0 right-0 top-full mt-1 rounded-xl border border-nav-border-strong bg-nav-bg shadow-card z-20 overflow-hidden">
           {workspaces.map((w) => (
             <button
               key={w.id}

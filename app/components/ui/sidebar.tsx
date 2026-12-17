@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { WorkspaceSwitcher, WorkspaceOption } from "@/app/components/ui/workspace-switcher";
+import { LogOut, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import "./sidebar.css";
 
 const NAV_GROUPS = [
   { label: "Clienți & lucru", items: [
@@ -40,6 +42,17 @@ export function Sidebar({
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => {
+    try { setCollapsed(localStorage.getItem("signal.sidebar.collapsed") === "true"); } catch { /* Storage can be disabled. */ }
+  }, []);
+  function toggleCollapsed() {
+    setCollapsed(value => {
+      const next = !value;
+      try { localStorage.setItem("signal.sidebar.collapsed", String(next)); } catch { /* Keep the current-session preference. */ }
+      return next;
+    });
+  }
   const showMobileBack = pathname !== "/dashboard";
   const visibleNavGroups = NAV_GROUPS.map((group) => ({
     ...group,
@@ -101,17 +114,21 @@ export function Sidebar({
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-60 border-r border-nav-border bg-nav-bg flex flex-col text-nav-text transition-transform duration-200 ease-out lg:translate-x-0 ${
+        data-collapsed={collapsed}
+        className={`signal-sidebar fixed inset-y-0 left-0 z-50 w-60 border-r border-nav-border bg-nav-bg flex flex-col text-nav-text transition-transform duration-200 ease-out lg:translate-x-0 ${
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="px-5 py-6">
-          <div className="flex items-center justify-between mb-5">
+        <div className="signal-sidebar-header px-5 py-6">
+          <div className="signal-sidebar-brand flex items-center justify-between mb-5">
             <div className="flex items-center gap-2">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/brand/logo-mark-dark.png" alt="Next Level" className="h-9 w-9 object-contain" />
-              <span className="font-display font-semibold text-lg tracking-tight text-nav-text">Signal</span>
+              <span className="signal-sidebar-label font-display font-semibold text-lg tracking-tight text-nav-text">Signal</span>
             </div>
+            <button type="button" onClick={toggleCollapsed} aria-expanded={!collapsed} aria-controls="signal-primary-navigation" aria-label={collapsed ? "Extinde meniul lateral" : "Restrânge meniul lateral"} title={collapsed ? "Extinde meniul lateral" : "Restrânge meniul lateral"} className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-nav-border text-nav-text-muted hover:bg-nav-bg-hover hover:text-nav-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal lg:inline-flex">
+              {collapsed ? <PanelLeftOpen size={17} aria-hidden="true" /> : <PanelLeftClose size={17} aria-hidden="true" />}
+            </button>
             <button
               onClick={() => setMobileOpen(false)}
               aria-label="Închide meniul"
@@ -122,37 +139,39 @@ export function Sidebar({
               </svg>
             </button>
           </div>
-          <WorkspaceSwitcher workspaces={workspaces} activeId={activeWorkspaceId} />
+          <WorkspaceSwitcher workspaces={workspaces} activeId={activeWorkspaceId} compact={collapsed} />
         </div>
 
-      <nav className="flex-1 overflow-y-auto px-3">
+      <nav id="signal-primary-navigation" aria-label="Navigare Signal" className="signal-sidebar-nav flex-1 overflow-y-auto px-3">
         {visibleNavGroups.map((group) => (
           <div key={group.label} className="mb-5">
-            <div className="mb-1.5 px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-nav-text-muted/60">{group.label}</div>
+            <div className="signal-sidebar-group-label mb-1.5 px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-nav-text-muted/60">{group.label}</div>
             <div className="space-y-1">
               {group.items.map((item) => {
                 const active = item.href === "/dashboard"
                   ? pathname === item.href
                   : pathname === item.href || pathname.startsWith(item.href + "/");
                 const Icon = item.icon;
-                return <Link key={item.href} href={item.href} className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors ${active ? "bg-nav-bg-hover text-nav-link-active font-medium" : "text-nav-text-muted hover:bg-nav-bg-hover hover:text-nav-text"}`}><Icon active={active}/>{item.label}</Link>;
+                return <Link key={item.href} href={item.href} title={item.label} aria-label={item.label} aria-current={active ? "page" : undefined} className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors ${active ? "bg-nav-bg-hover text-nav-link-active font-medium" : "text-nav-text-muted hover:bg-nav-bg-hover hover:text-nav-text"}`}><Icon active={active}/><span className="signal-sidebar-label">{item.label}</span></Link>;
               })}
             </div>
           </div>
         ))}
       </nav>
 
-      <div className="px-5 py-5 border-t border-nav-border space-y-3">
+      <div className="signal-sidebar-footer px-5 py-5 border-t border-nav-border space-y-3">
         <Link
           href="/dashboard/compose"
+          title="Postare nouă"
+          aria-label="Postare nouă"
           className="flex items-center justify-center gap-2 w-full rounded-xl bg-signal hover:bg-signal-bright transition-colors text-white text-sm font-medium py-2.5"
         >
-          <PlusIcon /> Postare nouă
+          <PlusIcon /> <span className="signal-sidebar-label">Postare nouă</span>
         </Link>
-        <div className="flex items-center justify-between px-1">
-          <span className="text-xs text-nav-text-muted truncate">{userName}</span>
-          <button onClick={handleLogout} className="text-xs text-nav-text-muted hover:text-nav-text transition-colors">
-            Ieși din cont
+        <div className="signal-sidebar-user flex items-center justify-between px-1">
+          <span title={userName} className="signal-sidebar-label text-xs text-nav-text-muted truncate">{userName}</span>
+          <button onClick={handleLogout} title="Ieși din cont" aria-label="Ieși din cont" className="inline-flex min-h-8 items-center justify-center gap-1.5 text-xs text-nav-text-muted hover:text-nav-text transition-colors">
+            <LogOut size={15} aria-hidden="true" /><span className="signal-sidebar-label">Ieși din cont</span>
           </button>
         </div>
       </div>

@@ -15,8 +15,10 @@ import { PLATFORM_META, PlatformKey } from "@/lib/platform-meta";
 import { getBusinessPerformance } from "@/lib/google-business-performance";
 import { GoogleMarketingPanel } from "@/app/components/analytics/google-marketing-panel";
 import Link from "next/link";
+import { MapPin, Share2, Eye, Navigation, Phone, MousePointerClick } from "lucide-react";
 
 export const dynamic = "force-dynamic";
+const BUSINESS_METRIC_ICONS = [Eye, Navigation, Phone, MousePointerClick];
 
 export default async function AnalyticsPage() {
   const workspace = await getActiveWorkspace();
@@ -431,8 +433,8 @@ export default async function AnalyticsPage() {
       />
 
       <GoogleMarketingPanel key={workspace.id} workspaceId={workspace.id} workspaceName={workspace.name} />
-      <section className="rounded-2xl border border-ink-700 bg-ink-800 p-5 shadow-card">
-        <h2 className="font-display font-semibold text-base">Google Business Profile</h2>
+      <section className="signal-section-business rounded-2xl border border-ink-700 bg-ink-800 p-5 shadow-card">
+        <h2 className="signal-section-title font-display font-semibold text-base"><MapPin size={18} className="text-signal" aria-hidden="true" />Google Business Profile</h2>
         <p className="mt-1 text-xs text-mist-500">Afișări ale profilului, cereri de indicații, clickuri pe apel și pe site · ultimele 28 de zile încheiate</p>
         {businessAccounts.length === 0 ? (
           <p className="mt-4 text-sm text-mist-500">Conectează o locație Google Business din Conturi conectate.</p>
@@ -450,12 +452,13 @@ export default async function AnalyticsPage() {
                       ["Indicații către locație", result.value.directions],
                       ["Clickuri pe telefon", result.value.calls],
                       ["Clickuri pe site", result.value.websiteClicks],
-                    ].map(([label, value]) => (
-                      <div key={label} className="rounded-xl border border-ink-700 bg-ink-900 px-3.5 py-3">
-                        <p className="text-xs text-mist-500">{label}</p>
+                    ].map(([label, value], index) => {
+                      const Icon = BUSINESS_METRIC_ICONS[index];
+                      return <div key={label} data-tone={["signal", "teal", "violet", "success"][index]} className="signal-metric rounded-xl border border-ink-700 bg-ink-900 px-3.5 py-3">
+                        <p className="flex items-center gap-2 text-xs text-mist-500"><Icon size={15} aria-hidden="true" />{label}</p>
                         <p className="mt-0.5 font-mono text-lg font-semibold">{Number(value).toLocaleString("ro-RO")}</p>
-                      </div>
-                    ))}
+                      </div>;
+                    })}
                   </div>
                 )}
               </div>
@@ -484,6 +487,7 @@ export default async function AnalyticsPage() {
         />
         <StatCardChart
           label="Click-uri"
+          accent="teal"
           value={totalClicks.toLocaleString("ro-RO")}
           icon={<StatIconCursor />}
           trend={trend(totalClicks, prevClicks)}
@@ -493,7 +497,7 @@ export default async function AnalyticsPage() {
         <StatCardChart
           label="Rată de interacțiune"
           value={`${engagementRate}%`}
-          accent="signal"
+          accent="violet"
           icon={<StatIconPercent />}
           trend={trend(parseFloat(engagementRate), engagementRatePrev)}
           data={sparklineData}
@@ -505,8 +509,8 @@ export default async function AnalyticsPage() {
       </p>
 
       {pageStatsCards.length > 0 ? (
-        <div className="rounded-2xl border border-ink-700 bg-ink-800 shadow-card p-5">
-          <h2 className="font-display font-semibold text-base mb-1">Statistici pagină / cont</h2>
+        <div className="signal-section-social rounded-2xl border border-ink-700 bg-ink-800 shadow-card p-5">
+          <h2 className="signal-section-title font-display font-semibold text-base mb-1"><Share2 size={18} className="text-violet-700" aria-hidden="true" />Statistici pagină / cont</h2>
           <p className="text-xs text-mist-500 mb-4">
             Vizualizări, vizite și interacțiuni — ultimele 28 de zile încheiate. Urmăritorii reprezintă totalul actual al contului.
           </p>
@@ -523,7 +527,7 @@ export default async function AnalyticsPage() {
               ].filter((t) => t.value !== null || ["Vizualizări", "Urmăritori actuali", "Vizite", "Interacțiuni"].includes(t.label));
               const permissionMissing = snap.failedMetrics.some(message => /permission|permissions|access token|access_token|OAuth|autoriz|read_insights|instagram_manage_insights/i.test(message));
               return (
-                <div key={snap.accountId}>
+                <div key={snap.accountId} data-platform={snap.account.platform} className="signal-account-block">
                   <div className="flex items-center gap-2 mb-2.5">
                     <PlatformIcon platform={snap.account.platform as PlatformKey} size={16} />
                     <span className="text-sm font-medium">{snap.account.accountName}</span>
@@ -534,7 +538,7 @@ export default async function AnalyticsPage() {
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                     {tiles.map((t) => (
-                      <div key={t.label} className="rounded-xl border border-ink-700 bg-ink-900 px-3.5 py-3">
+                      <div key={t.label} className="signal-account-metric rounded-xl border border-ink-700 bg-ink-900 px-3.5 py-3">
                         <p className="text-xs text-mist-500">{t.label}</p>
                         <p className="font-mono text-lg font-semibold mt-0.5">
                           {t.value !== null ? t.value.toLocaleString("ro-RO") : "—"}

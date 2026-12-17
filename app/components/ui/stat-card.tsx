@@ -24,24 +24,24 @@ const ACCENT_GRADIENT = {
 
 export function StatCard({ label, value, trend, accent = "signal", icon }: Props) {
   return (
-    <div className="glass-card rounded-xl p-3.5 flex items-center gap-3">
+    <div data-tone={accent} className="signal-stat-card glass-card rounded-xl p-3.5 flex items-center gap-3">
       {icon && (
         <div
-          className={`icon-badge-gradient flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white ${ACCENT_GRADIENT[accent]}`}
+          className={`signal-stat-icon icon-badge-gradient flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white ${ACCENT_GRADIENT[accent]}`}
         >
           {icon}
         </div>
       )}
       <div className="min-w-0">
         <div className="flex items-baseline gap-2">
-          <span className={`font-mono text-lg font-semibold ${ACCENT_TEXT[accent]}`}>{value}</span>
+          <span className={`signal-stat-value font-mono text-lg font-semibold ${ACCENT_TEXT[accent]}`}>{value}</span>
           {trend && (
             <span className={`text-xs font-mono ${trend.positive ? "text-state-success" : "text-state-error"}`}>
               {trend.positive ? "↑" : "↓"} {trend.value}
             </span>
           )}
         </div>
-        <p className="text-xs text-mist-500 truncate">{label}</p>
+        <p className="signal-stat-label text-xs text-mist-500">{label}</p>
       </div>
     </div>
   );

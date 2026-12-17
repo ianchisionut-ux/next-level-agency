@@ -1,0 +1,14 @@
+{
+  "family": "Manrope",
+  "weightRange": [
+    200,
+    800
+  ],
+  "sourceUrl": "https://github.com/google/fonts/raw/refs/heads/main/ofl/manrope/Manrope%5Bwght%5D.ttf",
+  "sourceSha256": "3ae11c49db0455a3cc33e37d380f20fdb8c7f8b41dc07625c177e3d87a9d6ae6",
+  "asset": "/fonts/nextlevel-manrope-variable.woff2",
+  "sha256": "2fb2795eb6176766b6257e0962249db9fa98672ba8e9ae0646cfe548ef0d5e68",
+  "bytes": 53684,
+  "romanianGlyphs": "ĂăÂâÎîȘșȚțŞşŢţ",
+  "license": "OFL-Manrope.txt"
+}

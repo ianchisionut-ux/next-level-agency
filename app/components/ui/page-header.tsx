@@ -12,7 +12,7 @@ export function PageHeader({
   leading?: ReactNode;
 }) {
   return (
-    <header className="flex flex-wrap items-center justify-between gap-3">
+    <header className="signal-page-header flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-3">
         {leading}
         <div>

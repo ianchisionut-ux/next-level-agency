@@ -12,7 +12,7 @@ export default function OfflinePage() {
         gap: "12px",
         background: "#00122E",
         color: "#fff",
-        fontFamily: "system-ui, -apple-system, sans-serif",
+        fontFamily: "var(--font-sans)",
         textAlign: "center",
         padding: "24px",
       }}

@@ -3,6 +3,7 @@ node_modules
 .git
 .env*
 artifacts
+.campaign-import-task/
 sites
 audit-facturare-2026-11-17.txt
 *.tsbuildinfo

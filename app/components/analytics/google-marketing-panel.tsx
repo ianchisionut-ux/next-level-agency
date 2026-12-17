@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/app/components/ui/button";
+import { Activity, BarChart3, CalendarDays, Eye, FileText, Gauge, Globe2, MousePointerClick, RefreshCw, Search, Target, TrendingUp, Users, type LucideIcon } from "lucide-react";
 
 type Failure = { status: "error"; error: string; code?: string; actionUrl?: string; actionLabel?: string };
 type Section<T> = { status: "not_selected" } | Failure | { status: "ready"; data: T };
@@ -12,15 +13,36 @@ type GSC = { noData: boolean; clicks: number; impressions: number; ctr: number; 
 type Reports = { workspaceId: string; connected: boolean; ga4PropertyName: string | null; ga4PropertyId: string | null; searchConsoleSiteUrl: string | null; ga4?: Section<GA4>; searchConsole?: Section<GSC> };
 const integer = (value: number) => value.toLocaleString("ro-RO", { maximumFractionDigits: 0 });
 const percent = (value: number) => (value * 100).toLocaleString("ro-RO", { maximumFractionDigits: 2 }) + "%";
-function Metrics({ items }: { items: [string, string][] }) {
-  return <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">{items.map(([label, value]) => <div key={label} className="rounded-xl border border-ink-700 bg-ink-900/50 p-3"><dt className="text-xs text-mist-500">{label}</dt><dd className="mt-1 font-mono text-lg font-semibold text-mist-100">{value}</dd></div>)}</dl>;
+type MetricTone = "signal" | "success" | "warning" | "teal" | "violet";
+function Metrics({ items }: { items: [string, string, LucideIcon, MetricTone][] }) {
+  return <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">{items.map(([label, value, Icon, tone]) => <div key={label} data-tone={tone} className="signal-metric"><dt><Icon size={15} aria-hidden="true" />{label}</dt><dd>{value}</dd></div>)}</dl>;
+}
+function PerformanceBars({ title, description, rows, tone }: { title: string; description: string; rows: { label: string; value: number }[]; tone: MetricTone }) {
+  const figure = useRef<HTMLElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const node = figure.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) { setVisible(true); observer.disconnect(); } }, { rootMargin: "40px" });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  const topRows = [...rows].sort((a, b) => b.value - a.value).slice(0, 5);
+  const maximum = Math.max(1, ...topRows.map(row => row.value));
+  return <figure ref={figure} data-tone={tone} data-visible={visible} className="signal-bar-chart" aria-label={`${title}. ${description}`}>
+    <figcaption className="mb-4"><h4 className="flex items-center gap-2 text-sm font-semibold"><BarChart3 size={17} aria-hidden="true" />{title}</h4><p className="mt-1 text-xs text-mist-500">{description}</p></figcaption>
+    <ol className="space-y-3">{topRows.map((row, index) => <li key={row.label}>
+      <div className="mb-1.5 flex min-w-0 items-center justify-between gap-4 text-xs"><span className="min-w-0 truncate text-mist-300" title={row.label}>{row.label}</span><strong className="shrink-0 tabular-nums text-mist-100">{integer(row.value)}</strong></div>
+      <div className="signal-bar-track" aria-hidden="true"><div className="signal-bar-fill motion-reduce:animate-none" style={{ width: `${row.value / maximum * 100}%`, animationDelay: `${index * 45}ms` }} /></div>
+    </li>)}</ol>
+  </figure>;
 }
 function SectionFailure({ value, service }: { value?: Section<unknown>; service: string }) {
   if (value?.status === "error") return <div role="alert" className="rounded-xl border border-state-error/20 bg-state-error/5 p-3 text-sm text-state-error"><p>{value.error}</p>{value.actionUrl && <a href={value.actionUrl} target="_blank" rel="noreferrer" className="mt-1 inline-block underline">{value.actionLabel} ↗</a>}</div>;
   return <p className="text-sm text-mist-500">Alege {service} pentru acest client din <Link href="/dashboard/accounts" className="text-signal underline">Conturi conectate</Link>.</p>;
 }
 function SearchTable({ title, rows, page = false }: { title: string; rows: SearchRow[]; page?: boolean }) {
-  return <div><h4 className="mb-2 text-sm font-medium text-mist-100">{title}</h4>{rows.length ? <div className="overflow-x-auto"><table className="w-full text-left text-xs"><thead className="text-mist-500"><tr><th className="py-2 pr-3 font-medium">{page ? "Pagină" : "Căutare"}</th><th className="px-2 py-2 font-medium">Clickuri</th><th className="px-2 py-2 font-medium">Afișări</th><th className="px-2 py-2 font-medium">CTR</th><th className="py-2 pl-2 font-medium">Poziție</th></tr></thead><tbody className="text-mist-100">{rows.map(row => <tr key={row.key} className="border-t border-ink-700"><td className="max-w-[360px] break-words py-2 pr-3">{row.key}</td><td className="px-2 py-2 font-mono">{integer(row.clicks)}</td><td className="px-2 py-2 font-mono">{integer(row.impressions)}</td><td className="px-2 py-2 font-mono">{percent(row.ctr)}</td><td className="py-2 pl-2 font-mono">{row.position.toLocaleString("ro-RO", { maximumFractionDigits: 1 })}</td></tr>)}</tbody></table></div> : <p className="text-xs text-mist-500">Google nu a returnat rânduri pentru această perioadă.</p>}</div>;
+  return <div className="signal-table-group"><h4>{title}</h4>{rows.length ? <div className="signal-table-scroll"><table className="signal-data-table text-left"><thead><tr><th>{page ? "Pagină" : "Căutare"}</th><th>Clickuri</th><th>Afișări</th><th>CTR</th><th>Poziție</th></tr></thead><tbody>{rows.map(row => <tr key={row.key}><td className="max-w-[360px]">{row.key}</td><td>{integer(row.clicks)}</td><td>{integer(row.impressions)}</td><td>{percent(row.ctr)}</td><td>{row.position.toLocaleString("ro-RO", { maximumFractionDigits: 1 })}</td></tr>)}</tbody></table></div> : <p className="text-xs text-mist-500">Google nu a returnat rânduri pentru această perioadă.</p>}</div>;
 }
 
 export function GoogleMarketingPanel({ workspaceId, workspaceName }: { workspaceId: string; workspaceName: string }) {
@@ -46,23 +68,24 @@ export function GoogleMarketingPanel({ workspaceId, workspaceName }: { workspace
   const current = reports?.workspaceId === workspaceId ? reports : null;
   const ga4 = current?.ga4?.status === "ready" ? current.ga4.data : null;
   const gsc = current?.searchConsole?.status === "ready" ? current.searchConsole.data : null;
-  return <section aria-labelledby="google-marketing-reports-title" className="glass-card space-y-6 rounded-2xl p-5 sm:p-6">
-    <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 id="google-marketing-reports-title" className="font-display text-base font-semibold text-mist-100">Site & căutări Google · {workspaceName}</h2><p className="mt-1 text-xs text-mist-500">Ultimele 28 de zile încheiate. Datele provin din proprietățile alese pentru acest client.</p></div><Button variant="secondary" size="sm" disabled={loading} onClick={() => setAttempt(value => value + 1)}>Actualizează</Button></div>
-    {loading && <p role="status" className="text-sm text-mist-500">Se încarcă rapoartele Google…</p>}
-    {failure && <SectionFailure value={failure} service="proprietățile Google" />}
-    {!loading && current && !current.connected && <p className="text-sm text-mist-500">Conectează GA4 și Search Console pentru {workspaceName} din <Link href="/dashboard/accounts" className="text-signal underline">Conturi conectate</Link>.</p>}
+  return <section aria-labelledby="google-marketing-reports-title" className="signal-marketing-panel glass-card rounded-2xl">
+    <div className="signal-panel-heading flex flex-wrap items-start justify-between gap-3"><div className="flex items-start gap-3"><Globe2 size={21} className="mt-0.5 shrink-0 text-signal" aria-hidden="true" /><div><h2 id="google-marketing-reports-title" className="text-base font-bold">Site & căutări Google · {workspaceName}</h2><p className="mt-1 flex items-center gap-1.5 text-xs text-mist-500"><CalendarDays size={13} className="shrink-0" aria-hidden="true" />Ultimele 28 de zile încheiate · proprietățile acestui client</p></div></div><Button variant="secondary" size="sm" icon={<RefreshCw size={13} aria-hidden="true" />} disabled={loading} onClick={() => setAttempt(value => value + 1)}>Actualizează</Button></div>
+    {loading && <p role="status" className="signal-panel-state text-sm text-mist-500">Se încarcă rapoartele Google…</p>}
+    {failure && <div className="signal-panel-state"><SectionFailure value={failure} service="proprietățile Google" /></div>}
+    {!loading && current && !current.connected && <p className="signal-panel-state text-sm text-mist-500">Conectează GA4 și Search Console pentru {workspaceName} din <Link href="/dashboard/accounts" className="text-signal underline">Conturi conectate</Link>.</p>}
     {current?.connected && <>
-      <div className="space-y-4"><div><h3 className="text-sm font-semibold text-mist-100">Google Analytics 4</h3><p className="mt-1 break-words text-xs text-mist-500">{current.ga4PropertyName ?? current.ga4PropertyId ?? "Nicio proprietate selectată"}</p></div>
-        {ga4 ? <><Metrics items={[["Utilizatori", integer(ga4.users)], ["Sesiuni", integer(ga4.sessions)], ["Vizualizări de pagină", integer(ga4.pageViews)], ["Evenimente cheie", integer(ga4.keyEvents)]]} />
-          <p className="text-xs text-mist-500">Evenimentele cheie sunt cele marcate în GA4. Pentru măsurarea cererilor sau înscrierilor, configurează aceste evenimente pe site și în GA4.{ga4.timeZone ? ` Fusul proprietății: ${ga4.timeZone}.` : ""}{ga4.thresholding ? " Google aplică praguri de confidențialitate acestui raport." : ""}</p>
+      <div data-service="ga4" className="signal-service space-y-4"><div className="signal-service-heading"><span className="signal-service-icon"><BarChart3 size={20} aria-hidden="true" /></span><div><h3 className="font-bold">Google Analytics 4</h3><p className="signal-property mt-1">{current.ga4PropertyName ?? current.ga4PropertyId ?? "Nicio proprietate selectată"}</p></div></div>
+        {ga4 ? <><Metrics items={[["Utilizatori", integer(ga4.users), Users, "signal"], ["Sesiuni", integer(ga4.sessions), Activity, "teal"], ["Vizualizări de pagină", integer(ga4.pageViews), Eye, "warning"], ["Evenimente cheie", integer(ga4.keyEvents), Target, "violet"]]} />
+          <p className="signal-data-note text-xs text-mist-500">Evenimentele cheie sunt cele marcate în GA4. Pentru măsurarea cererilor sau înscrierilor, configurează aceste evenimente pe site și în GA4.{ga4.timeZone ? ` Fusul proprietății: ${ga4.timeZone}.` : ""}{ga4.thresholding ? " Google aplică praguri de confidențialitate acestui raport." : ""}</p>
           {ga4.noData && <p className="text-sm text-mist-500">GA4 nu a returnat date pentru perioada cerută. Verifică instalarea tagului și proprietatea selectată.</p>}
-          {ga4.topPages.length > 0 && <div className="overflow-x-auto"><h4 className="mb-2 text-sm font-medium text-mist-100">Top 10 pagini · GA4</h4><table className="w-full text-left text-xs"><thead className="text-mist-500"><tr><th className="py-2 pr-3 font-medium">Pagină</th><th className="px-2 py-2 font-medium">Vizualizări</th><th className="py-2 pl-2 font-medium">Utilizatori</th></tr></thead><tbody>{ga4.topPages.map(row => <tr key={row.page} className="border-t border-ink-700 text-mist-100"><td className="max-w-[500px] break-all py-2 pr-3">{row.page}</td><td className="px-2 py-2 font-mono">{integer(row.views)}</td><td className="py-2 pl-2 font-mono">{integer(row.users)}</td></tr>)}</tbody></table></div>}
+          {ga4.topPages.length > 0 && <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] xl:items-start"><PerformanceBars title="Paginile care atrag atenția" description="Primele 5 pagini după vizualizări · perioada raportului" rows={ga4.topPages.map(row => ({ label: row.page, value: row.views }))} tone="warning" /><div className="signal-table-group min-w-0"><h4><FileText size={14} aria-hidden="true" />Top 10 pagini · GA4</h4><div className="signal-table-scroll"><table className="signal-data-table text-left"><thead><tr><th>Pagină</th><th>Vizualizări</th><th>Utilizatori</th></tr></thead><tbody>{ga4.topPages.map(row => <tr key={row.page}><td className="max-w-[500px]">{row.page}</td><td>{integer(row.views)}</td><td>{integer(row.users)}</td></tr>)}</tbody></table></div></div></div>}
         </> : <SectionFailure value={current.ga4} service="o proprietate GA4" />}
       </div>
-      <div className="space-y-4 border-t border-ink-700 pt-5"><div><h3 className="text-sm font-semibold text-mist-100">Google Search Console</h3><p className="mt-1 break-all text-xs text-mist-500">{current.searchConsoleSiteUrl ?? "Niciun site selectat"}</p></div>
-        {gsc ? <><Metrics items={[["Afișări în căutare", integer(gsc.impressions)], ["Clickuri organice", integer(gsc.clicks)], ["CTR", percent(gsc.ctr)], ["Poziție medie", gsc.position === null ? "—" : gsc.position.toLocaleString("ro-RO", { maximumFractionDigits: 1 })]]} />
-          <p className="text-xs text-mist-500">{gsc.startDate} – {gsc.endDate} · fus Pacific, folosit de Search Console. Cele mai recente zile pot avea întârziere; afișăm datele finalizate de Google. Căutările anonimizate pot lipsi din top.</p>
+      <div data-service="search" className="signal-service space-y-4"><div className="signal-service-heading"><span className="signal-service-icon"><Search size={20} aria-hidden="true" /></span><div><h3 className="font-bold">Google Search Console</h3><p className="signal-property mt-1">{current.searchConsoleSiteUrl ?? "Niciun site selectat"}</p></div></div>
+        {gsc ? <><Metrics items={[["Afișări în căutare", integer(gsc.impressions), Eye, "signal"], ["Clickuri organice", integer(gsc.clicks), MousePointerClick, "teal"], ["CTR", percent(gsc.ctr), TrendingUp, "violet"], ["Poziție medie", gsc.position === null ? "—" : gsc.position.toLocaleString("ro-RO", { maximumFractionDigits: 1 }), Gauge, "warning"]]} />
+          <p className="signal-data-note text-xs text-mist-500">{gsc.startDate} – {gsc.endDate} · fus Pacific, folosit de Search Console. Cele mai recente zile pot avea întârziere; afișăm datele finalizate de Google. Căutările anonimizate pot lipsi din top.</p>
           {gsc.noData && <p className="text-sm text-mist-500">Search Console nu a returnat date în această perioadă. Verifică site-ul selectat și dacă apare în căutări.</p>}
+          {gsc.topQueries.length > 0 && <PerformanceBars title="Căutările care aduc vizitatori" description="Primele 5 căutări după clickuri organice · perioada raportului" rows={gsc.topQueries.map(row => ({ label: row.key, value: row.clicks }))} tone="teal" />}
           <SearchTable title="Top 10 căutări" rows={gsc.topQueries} /><SearchTable title="Top 10 pagini · căutare" rows={gsc.topPages} page />
         </> : <SectionFailure value={current.searchConsole} service="un site Search Console" />}
       </div>

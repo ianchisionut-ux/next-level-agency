@@ -1,14 +1,20 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Mono, Inter, Space_Grotesk } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import WhatsAppButton from "@/components/WhatsAppButton";
 import CookieConsent from "@/components/CookieConsent";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 import { DEFAULT_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/seo";
 
-const inter = Inter({ subsets: ["latin", "latin-ext"], display: "optional", variable: "--font-nextlevel-inter", preload: false });
-const displayFont = Space_Grotesk({ subsets: ["latin", "latin-ext"], display: "swap", variable: "--font-nextlevel-display", preload: false });
-const monoFont = IBM_Plex_Mono({ weight: ["400", "500"], subsets: ["latin", "latin-ext"], display: "swap", variable: "--font-nextlevel-mono", preload: false });
+const manrope = localFont({
+  src: "../public/fonts/nextlevel-manrope-variable.woff2",
+  weight: "200 800",
+  style: "normal",
+  display: "swap",
+  variable: "--font-nextlevel-manrope",
+  preload: true,
+  fallback: ["Arial", "sans-serif"],
+});
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -45,7 +51,7 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="ro" data-scroll-behavior="smooth" className={`${inter.variable} ${displayFont.variable} ${monoFont.variable}`}>
+    <html lang="ro" data-scroll-behavior="smooth" className={manrope.variable}>
       <body className="antialiased">
         {children}
         <WhatsAppButton />

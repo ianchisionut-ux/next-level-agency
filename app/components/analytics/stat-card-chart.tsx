@@ -9,7 +9,7 @@ interface Props {
   label: string;
   value: string;
   trend?: { value: string; positive: boolean };
-  accent?: "signal" | "success" | "warning" | "error";
+  accent?: "signal" | "success" | "warning" | "error" | "teal" | "violet";
   icon?: ReactNode;
   data: SparkPoint[];
   dataKey: string;
@@ -20,6 +20,8 @@ const ACCENT_TEXT = {
   success: "text-state-success",
   warning: "text-state-warning",
   error: "text-state-error",
+  teal: "text-teal-700",
+  violet: "text-violet-700",
 };
 
 const ACCENT_BADGE = {
@@ -27,6 +29,8 @@ const ACCENT_BADGE = {
   success: "bg-gradient-to-br from-[#34D399] to-[#059669]",
   warning: "bg-gradient-to-br from-[#FBBF24] to-[#D97706]",
   error: "bg-gradient-to-br from-[#F87171] to-[#DC2626]",
+  teal: "bg-teal-700",
+  violet: "bg-violet-700",
 };
 
 const ACCENT_STROKE = {
@@ -34,31 +38,33 @@ const ACCENT_STROKE = {
   success: "#16A34A",
   warning: "#D97706",
   error: "#DC2626",
+  teal: "#0f766e",
+  violet: "#6d28d9",
 };
 
 export function StatCardChart({ label, value, trend, accent = "signal", icon, data, dataKey }: Props) {
   const gradientId = `spark-${dataKey}-${accent}`;
 
   return (
-    <div className="glass-card rounded-2xl p-4 overflow-hidden">
+    <div data-tone={accent} className="signal-stat-card glass-card rounded-2xl p-4 overflow-hidden">
       <div className="flex items-center gap-3.5">
         {icon && (
           <div
-            className={`icon-badge-gradient flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white ${ACCENT_BADGE[accent]}`}
+            className={`signal-stat-icon icon-badge-gradient flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white ${ACCENT_BADGE[accent]}`}
           >
             {icon}
           </div>
         )}
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-2">
-            <span className={`font-mono text-xl font-semibold ${ACCENT_TEXT[accent]}`}>{value}</span>
+            <span className={`signal-stat-value font-mono text-xl font-semibold ${ACCENT_TEXT[accent]}`}>{value}</span>
             {trend && (
               <span className={`text-xs font-mono ${trend.positive ? "text-state-success" : "text-state-error"}`}>
                 {trend.positive ? "↑" : "↓"} {trend.value}
               </span>
             )}
           </div>
-          <p className="text-xs text-mist-500 truncate">{label}</p>
+          <p className="signal-stat-label text-xs text-mist-500">{label}</p>
         </div>
       </div>
 
