@@ -5,6 +5,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { PlatformIcon } from "@/app/components/ui/platform-icon";
 import { StatusBadge } from "@/app/components/ui/status-badge";
+import { useDashboardAnchor } from "@/app/components/ui/use-dashboard-anchor";
 import { PlatformKey } from "@/lib/platform-meta";
 import { DraftThumbnail } from "./draft-thumbnail";
 import { calendarDateKey as dateKey, editorialCalendarHref, startOfCalendarWeek as startOfWeek, type CalendarViewMode } from "@/lib/editorial-calendar";
@@ -83,6 +84,7 @@ export function CalendarView({
   posts: CalendarPost[];
 }) {
   const router = useRouter();
+  useDashboardAnchor("editorial");
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverDay, setDragOverDay] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

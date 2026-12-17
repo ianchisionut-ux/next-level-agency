@@ -11,6 +11,7 @@ const modules = {
   "react/jsx-runtime": require("react/jsx-runtime"),
   "next/link": { default: "a" },
   "next/image": { default: () => null },
+  "@/app/components/ui/use-dashboard-anchor": { useDashboardAnchor() {} },
   "lucide-react": require("lucide-react"),
   "@/app/components/ui/button": { Button: ({ children }) => React.createElement("button", null, children) },
 };
@@ -41,6 +42,8 @@ for (const value of [site, gsc.startDate, gsc.endDate, "Căutare 1", "Căutare 1
   assert.ok(html.includes(value), "Missing " + value);
 }
 assert.doesNotMatch(html, /Conectează|Căutare 11/);
+assert.match(html, /signal-search-table/);
+for (const label of ["Clickuri", "Afișări", "CTR", "Poziție"]) assert.ok(html.includes('aria-hidden="true">' + label + '</span>'));
 state.gsc.topPages = [];
 const overview = renderToStaticMarkup(React.createElement(panel.GoogleMarketingPanel));
 assert.match(overview, /href="#cuvinte-cheie"/);

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/app/components/ui/button";
+import { useDashboardAnchor } from "@/app/components/ui/use-dashboard-anchor";
 import { PaidBrand } from "@/app/components/analytics/paid-brand";
 import { names, type ConnectionInfo, type Provider } from "@/lib/paid-media/catalog";
 import type { AdAccount } from "@/lib/paid-media/types";
@@ -28,6 +29,7 @@ export function PaidMediaConnections({ workspaceId, name, canManage, returning, 
   const [feedback, setFeedback] = useState("");
   const [confirm, setConfirm] = useState<Provider | null>(null);
   const request = useRef<AbortController | null>(null);
+  useDashboardAnchor("publicitate", connections.length > 0 || !!error);
 
   const run = useCallback(async (action?: Action, item?: ConnectionInfo, accountId?: string) => {
     request.current?.abort();

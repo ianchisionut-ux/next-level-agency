@@ -23,9 +23,10 @@ const PREVIEW_EVENT = "signal:post-preview-open";
 /** Measure the rendered card so that even a short preview clears its trigger. */
 function placeCard(anchor: DOMRect, bounds: DOMRect, cursorX?: number) {
   const gutter = 12, gap = 10;
-  if (anchor.right <= 0 || anchor.left >= window.innerWidth || anchor.bottom <= 0 || anchor.top >= window.innerHeight) return null;
+  const width = document.documentElement?.clientWidth || window.innerWidth;
+  if (anchor.right <= 0 || anchor.left >= width || anchor.bottom <= 0 || anchor.top >= window.innerHeight) return null;
   const center = cursorX ?? (anchor.left + anchor.right) / 2;
-  const left = Math.max(gutter, Math.min(center - bounds.width / 2, window.innerWidth - bounds.width - gutter));
+  const left = Math.max(gutter, Math.min(center - bounds.width / 2, width - bounds.width - gutter));
   const below = window.innerHeight - anchor.bottom - gutter - gap;
   const above = anchor.top - gutter - gap;
   const maxHeight = Math.min(420, window.innerHeight - gutter * 2, Math.max(200, below, above));
@@ -215,7 +216,7 @@ export function PostPreviewLink({ post, children, className, draggable, onDragSt
       </div>}
     {visible && createPortal(<div className="signal-dashboard contents">
       <div ref={card} id={id} role="dialog" aria-modal="false" aria-label={`Previzualizare: ${post.title || platformLabel}`}
-        className="fixed z-[150] flex w-80 max-w-[calc(100vw_-_24px)] max-h-[min(420px,calc(100dvh_-_24px))] flex-col overflow-hidden rounded-xl border border-ink-600 bg-ink-800 text-mist-100 shadow-floating"
+        className="fixed z-[150] flex w-80 max-w-[calc(100%_-_24px)] max-h-[min(420px,calc(100dvh_-_24px))] flex-col overflow-hidden rounded-xl border border-ink-600 bg-ink-800 text-mist-100 shadow-floating"
         style={position ?? { top: 0, left: 0, visibility: "hidden" }}>
         <header className="flex shrink-0 items-start justify-between gap-2 border-b border-ink-700 px-3 py-2.5">
           <div className="min-w-0">

@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import Link from "next/link";
 import Image from "next/image";
 import { Button } from "@/app/components/ui/button";
+import { useDashboardAnchor } from "@/app/components/ui/use-dashboard-anchor";
 import { Activity, BarChart3, CalendarDays, Eye, FileText, Gauge, Globe2, MousePointerClick, RefreshCw, Target, TrendingUp, Users, type LucideIcon } from "lucide-react";
 
 type Failure = { status: "error"; error: string; code?: string; actionUrl?: string; actionLabel?: string };
@@ -43,16 +44,18 @@ function SectionFailure({ value, service }: { value?: Section<unknown>; service:
   return <p className="text-sm text-mist-500">Alege {service} pentru acest client din <Link href="/dashboard/accounts" className="text-signal underline">Conturi conectate</Link>.</p>;
 }
 function SearchTable({ rows, page = false }: { rows: SearchRow[]; page?: boolean }) {
-  return <div className="signal-table-scroll">
+  return <div className="signal-table-scroll signal-search-table">
     <table className="signal-data-table text-left" aria-label={page ? "Pagini în căutările Google" : "Cuvinte cheie din Search Console"}>
       <thead><tr>
         <th scope="col">{page ? "Pagină" : "Cuvânt cheie"}</th><th scope="col">Clickuri</th><th scope="col">Afișări</th>
         <th scope="col">CTR</th><th scope="col">Poziție medie</th>
       </tr></thead>
       <tbody>{rows.map(row => <tr key={row.key}>
-        <td className="max-w-[360px]">{row.key}</td><td>{integer(row.clicks)}</td>
-        <td>{integer(row.impressions)}</td><td>{percent(row.ctr)}</td>
-        <td>{row.position > 0 ? row.position.toLocaleString("ro-RO", { maximumFractionDigits: 1 }) : "—"}</td>
+        <td className="max-w-[360px]">{row.key}</td>
+        <td><span aria-hidden="true">Clickuri</span>{integer(row.clicks)}</td>
+        <td><span aria-hidden="true">Afișări</span>{integer(row.impressions)}</td>
+        <td><span aria-hidden="true">CTR</span>{percent(row.ctr)}</td>
+        <td><span aria-hidden="true">Poziție</span>{row.position > 0 ? row.position.toLocaleString("ro-RO", { maximumFractionDigits: 1 }) : "—"}</td>
       </tr>)}</tbody>
     </table>
   </div>;
@@ -174,6 +177,7 @@ function KeywordRows({ rows }: { rows: SearchRow[] }) {
 
 export function SearchConsoleKeywords() {
   const { workspaceName, current, loading, failure, gsc } = useCurrentReports();
+  useDashboardAnchor("cuvinte-cheie", !loading);
   return <section id="cuvinte-cheie" aria-labelledby="keywords-title" className="min-w-0 scroll-mt-6 rounded-2xl border border-ink-700 bg-ink-800 shadow-card">
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-700 px-5 py-4">
       <div className="min-w-0">

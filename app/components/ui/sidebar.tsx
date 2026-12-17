@@ -104,9 +104,15 @@ export function Sidebar({
   useEffect(() => {
     const rail = mobileRail.current;
     const current = rail?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (!rail || !current || !rail.clientWidth) return;
-    rail.scrollTo({ left: current.offsetLeft - (rail.clientWidth - current.offsetWidth) / 2,
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+    if (!rail || !current) return;
+    const center = () => {
+      if (!rail.clientWidth) return;
+      rail.scrollTo({ left: current.offsetLeft - (rail.clientWidth - current.offsetWidth) / 2,
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+    };
+    const observer = new ResizeObserver(center);
+    observer.observe(rail);
+    return () => observer.disconnect();
   }, [pathname, editorial]);
 
   async function handleLogout() {
