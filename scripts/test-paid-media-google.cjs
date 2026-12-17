@@ -116,6 +116,20 @@ async function testSense() {
   await assert.rejects(sense(), /incomplete/);
   replies.push({ nextPageToken: "loop" }, { nextPageToken: "loop" });
   await assert.rejects(google.listAdSenseSites(token), /incomplete/);
+  const domainHeaders = [{ name: "OWNED_SITE_DOMAIN_NAME" }, ...headers.slice(1)];
+  replies.push(
+    { accounts: [{ name: "accounts/pub-10" }] },
+    { sites: [{ domain: "a.example", reportingDimensionId: "pub-10:123" }, { domain: "b.example" }] },
+    { headers: domainHeaders, rows: [siteRow("a.example")] },
+    { headers: domainHeaders, rows: [siteRow("b.example")] },
+  );
+  const sites = await google.listAdSenseSites(token);
+  assert.deepEqual(sites.map(s => s.id), ["pub-10:domain:a.example", "pub-10:domain:b.example"]);
+  const report = () => google.getAdSenseReport(token, sites[0].id, from, until);
+  assert.equal((await report()).earnings, 17.23);
+  assert.deepEqual(requests.at(-1).url.searchParams.getAll("filters"), ["OWNED_SITE_DOMAIN_NAME==a.example"]);
+  await assert.rejects(report(), /incomplete/);
+  await assert.rejects(google.getAdSenseReport(token, "pub-10:domain:site.example,other.example", from, until), /incomplete/);
 }
 
 async function testGoogleErrors() {

@@ -240,6 +240,13 @@ async function listSensePages<T>(token: string, path: string, field: "accounts" 
   }
 }
 
+// The reporting ID is opaque (it can include punctuation). Fall back to the
+// official owned-site domain dimension, never to publisher-level totals.
+function ownedDomain(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 253 && value.includes(".") &&
+    value.split(".").every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label));
+}
+
 // Site-level binding prevents a shared publisher account from leaking other clients' earnings.
 export async function listAdSenseSites(token: string): Promise<AdAccount[]> {
   const signal = AbortSignal.timeout(22000);
@@ -250,10 +257,12 @@ export async function listAdSenseSites(token: string): Promise<AdAccount[]> {
     if (typeof account?.name !== "string" || !account.name.startsWith("accounts/")) incomplete();
     const id = account.name.replace(/^accounts\//, "");
     if (!/^[\w-]+$/.test(id)) incomplete();
-    const sites = await listSensePages<{ reportingDimensionId: string; domain: string }>(token, SENSE + "/" + id + "/sites", "sites", signal);
+    const sites = await listSensePages<{ reportingDimensionId?: string; domain: string }>(token, SENSE + "/" + id + "/sites", "sites", signal);
     for (const site of sites) {
-      if (!site?.domain || typeof site.reportingDimensionId !== "string" || !/^[\w.-]+$/.test(site.reportingDimensionId)) incomplete();
-      choices.push({ id: id + ":" + site.reportingDimensionId, name: site.domain + " · " + (account.displayName || id), currency: "" });
+      if (!site?.domain || typeof site.domain !== "string") continue;
+      const dimension = typeof site.reportingDimensionId === "string" && /^[\w.-]+$/.test(site.reportingDimensionId)
+        ? site.reportingDimensionId : ownedDomain(site.domain) ? "domain:" + site.domain : null;
+      if (dimension) choices.push({ id: id + ":" + dimension, name: site.domain + " · " + (account.displayName || id), currency: "" });
     }
   }
   if (!choices.length) throw new AdProviderError("Contul Google AdSense nu are site-uri disponibile. Verifică domeniul în secțiunea „Site-uri” din AdSense.");
@@ -262,15 +271,17 @@ export async function listAdSenseSites(token: string): Promise<AdAccount[]> {
 
 export async function getAdSenseReport(token: string, accountId: string, start: string, end: string) {
   checkDates(start, end);
-  if (!/^[\w-]+:[\w.-]+$/.test(accountId)) incomplete();
-  const [publisher, site] = accountId.split(":");
+  const parsed = /^([\w-]+):(domain:)?([\w.-]+)$/.exec(accountId);
+  if (!parsed || (parsed[2] && !ownedDomain(parsed[3]))) incomplete();
+  const [, publisher, byDomain, site] = parsed;
+  const dimension = byDomain ? "OWNED_SITE_DOMAIN_NAME" : "OWNED_SITE_ID";
   const url = new URL(SENSE + "/" + publisher + "/reports:generate");
   url.searchParams.set("dateRange", "CUSTOM");
   for (const [key, date] of [["startDate", start], ["endDate", end]]) {
     date.split("-").forEach((value, i) => url.searchParams.set(key + "." + ["year", "month", "day"][i], String(Number(value))));
   }
-  url.searchParams.set("filters", "OWNED_SITE_ID==" + site);
-  url.searchParams.set("dimensions", "OWNED_SITE_ID");
+  url.searchParams.set("filters", dimension + "==" + site);
+  url.searchParams.set("dimensions", dimension);
   for (const metric of ["ESTIMATED_EARNINGS", "IMPRESSIONS", "CLICKS"]) url.searchParams.append("metrics", metric);
   type Row = { cells: { value: string }[] };
   const report = await googleRequest<{ headers: { name: string; currencyCode?: string }[]; rows?: Row[]; totalMatchedRows?: string }>(url.href, token, AbortSignal.timeout(20000));
@@ -278,11 +289,11 @@ export async function getAdSenseReport(token: string, accountId: string, start: 
   const rows = report.rows ?? [];
   if (report.totalMatchedRows !== undefined && report.totalMatchedRows !== String(rows.length)) incomplete();
   if (!rows.length) return null;
-  // Do not display publisher totals. Require a single site row with the exact selected ID.
+  // Do not display publisher totals. Require the exact selected site.
   const cells = rows[0]?.cells;
   if (rows.length !== 1 || !Array.isArray(cells) || cells.length !== report.headers.length) incomplete();
   const value = (metric: string) => cells[report.headers.findIndex(h => h?.name === metric)]?.value;
-  if (value("OWNED_SITE_ID") !== site) incomplete();
+  if (value(dimension) !== site) incomplete();
   const currency = report.headers.find(h => h?.name === "ESTIMATED_EARNINGS")?.currencyCode;
   if (!currency || !/^[A-Z]{3}$/.test(currency)) incomplete();
   return { currency, earnings: amount(value("ESTIMATED_EARNINGS")), impressions: amount(value("IMPRESSIONS"), true), clicks: amount(value("CLICKS"), true) };
