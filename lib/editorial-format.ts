@@ -1,5 +1,13 @@
 type Format = { platform: string; publishFormat?: string; mediaUrls: string[] };
 
+// Composer has one destination per platform and one format selector for Meta.
+// Never silently merge two accounts or turn a Story into a feed post on save.
+export function canRepresentInComposer(variants: Pick<Format, "platform" | "publishFormat">[]) {
+  const meta = variants.filter(v => v.platform === "FACEBOOK" || v.platform === "INSTAGRAM");
+  return new Set(variants.map(v => v.platform)).size === variants.length &&
+    new Set(meta.map(v => v.publishFormat ?? "POST")).size <= 1;
+}
+
 export function requiresReview(campaignId: string | null | undefined, variants: Format[]) {
   return Boolean(campaignId) || variants.some(v =>
     (v.platform === "FACEBOOK" || v.platform === "INSTAGRAM") &&

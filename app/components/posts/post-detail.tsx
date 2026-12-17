@@ -2,18 +2,21 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { PlatformIcon } from "@/app/components/ui/platform-icon";
 import { StatusBadge } from "@/app/components/ui/status-badge";
 import { PLATFORM_META, PlatformKey } from "@/lib/platform-meta";
 import { parseManualDraft } from "@/lib/manual-draft";
-import { requiresReview, reviewFormatError } from "@/lib/editorial-format";
+import { canRepresentInComposer, requiresReview, reviewFormatError } from "@/lib/editorial-format";
 import { fromBucharestInput, toBucharestInput } from "@/lib/editorial-time";
 import { PostReviewContent } from "./post-review-content";
+import { FacebookTextEditor } from "./facebook-text-editor";
 
 type Timestamp = Date | string;
 
 export interface DetailVariant {
   id: string;
+  facebookFeed?: boolean;
   platform: PlatformKey;
   publishFormat: string;
   content: string;
@@ -79,6 +82,10 @@ export function PostDetail({ post: initialPost, canEdit, canApprove }: PostDetai
   const editable = canEdit && (isDraft || (post.status === "SCHEDULED" && !locked));
   const canPublishNow = canEdit && !manual && !isDraft && !review;
   const allPending = post.variants.length > 0 && post.variants.every(v => v.status === "PENDING" && !v.publishedAt);
+  const supported = canRepresentInComposer(post.variants);
+  const canCopy = canEdit && !manual && supported && post.status !== "PUBLISHING" &&
+    post.variants.length > 0 && !post.variants.some(v => v.status === "PUBLISHING");
+  const canRevise = canCopy && allPending && (isDraft || (post.status === "SCHEDULED" && canApprove));
   const formatError = isDraft && !manual ? post.variants.map(reviewFormatError).find(Boolean) : null;
   const showApproval = isDraft && canEdit && canApprove && !manual && allPending &&
     !formatError && !!post.scheduledAt && !editing && !reschedOpen;
@@ -154,36 +161,6 @@ export function PostDetail({ post: initialPost, canEdit, canApprove }: PostDetai
       : "Readuci postarea la ciornă pentru verificare?";
     if (!confirm(message)) return;
     return updatePost({ revokeApproval: true });
-  }
-
-  function duplicatePost() {
-    // Refolosim exact acelasi format de "ciorna" pe care Composer-ul il
-    // citeste deja (localStorage) - nu a fost nevoie de niciun cod nou in
-    // Composer, doar sa scriem in acelasi format.
-    const firstVariant = post.variants[0];
-    if (!firstVariant) return;
-
-    const perPlatform: Record<string, { content: string; mediaUrls: string[]; scheduledAt: string }> = {};
-    for (const v of post.variants) {
-      perPlatform[v.platform] = { content: v.content, mediaUrls: v.mediaUrls, scheduledAt: "" };
-    }
-
-    const draft = {
-      useSameContent: false,
-      sharedContent: firstVariant.content,
-      sharedMedia: firstVariant.mediaUrls,
-      contentTags: [],
-      perPlatform,
-      scheduledAt: "",
-      savedAt: Date.now(),
-    };
-
-    try {
-      localStorage.setItem("signal_compose_draft", JSON.stringify(draft));
-    } catch {
-      // ignoram - in cel mai rau caz nu se precompleteaza
-    }
-    router.push("/dashboard/compose");
   }
 
   async function deletePost() {
@@ -281,9 +258,15 @@ export function PostDetail({ post: initialPost, canEdit, canApprove }: PostDetai
             </div>
           )}
         </div>
-        {canEdit && !locked && !editing && !reschedOpen && (
+        {canEdit && !editing && !reschedOpen && (
           <div className="flex flex-wrap gap-2">
-            {editable && (
+            {canRevise && !busy && (
+              <Link href={`/dashboard/posts/${post.id}/edit`} prefetch={false}
+                className="inline-flex min-h-11 items-center rounded-xl bg-signal px-4 text-sm font-semibold text-white hover:bg-signal-bright">
+                Editează postarea
+              </Link>
+            )}
+            {editable && isDraft && (
               <button
                 disabled={busy}
                 onClick={() => { setError(null); setAcknowledgeStory(false); setEditing(true); }}
@@ -292,22 +275,19 @@ export function PostDetail({ post: initialPost, canEdit, canApprove }: PostDetai
                 {hasStory && post.variants.every(v => v.publishFormat === "STORY") ? "Editează notele" : "Editează textul"}
               </button>
             )}
-            {!manual && !review && post.variants.length > 0 && (
-              <button
-                disabled={busy}
-                onClick={duplicatePost}
-                className="rounded-lg border border-signal/30 text-signal-bright hover:bg-signal-soft text-sm px-3 py-2 transition-colors"
-              >
-                Duplică
-              </button>
+            {canCopy && !busy && (
+              <Link href={`/dashboard/posts/${post.id}/edit?copy=1`} prefetch={false}
+                className="inline-flex min-h-11 items-center rounded-xl border border-signal/30 px-3 py-2 text-sm font-medium text-signal hover:bg-signal-soft">
+                {canRevise ? "Duplică" : "Editează o copie"}
+              </Link>
             )}
-            <button
+            {!locked && <button
               onClick={deletePost}
               disabled={busy}
               className="rounded-lg border border-state-error/30 text-state-error hover:bg-state-error/10 text-sm px-3 py-2 transition-colors disabled:opacity-50"
             >
               {deleting ? "Se șterge…" : "Șterge"}
-            </button>
+            </button>}
           </div>
         )}
       </header>
@@ -337,7 +317,7 @@ export function PostDetail({ post: initialPost, canEdit, canApprove }: PostDetai
             <p className="mt-1 text-mist-300">
               {allPending
                 ? post.editorialApproval
-                  ? "Pentru a modifica textul sau data, retrage mai întâi aprobarea. Postarea va reveni la ciornă."
+                  ? "Dacă salvezi modificări, postarea revine la ciornă și va avea nevoie de o nouă aprobare."
                   : "Readu postarea la ciornă pentru a o verifica și aproba."
                 : "Procesarea a început. Verifică starea fiecărui cont mai jos."}
             </p>
@@ -352,6 +332,12 @@ export function PostDetail({ post: initialPost, canEdit, canApprove }: PostDetai
       )}
 
       {!showApproval && !editing && alert}
+      {canEdit && !supported && (
+        <p className="text-sm text-mist-300">Editorul complet acceptă un cont pe platformă și un format comun pentru Facebook și Instagram.</p>
+      )}
+      {canCopy && post.status === "PUBLISHED" && (
+        <p className="text-sm text-mist-300">Pentru alte imagini, conturi sau formate, editează o copie. Originalul rămâne publicat.</p>
+      )}
 
       <div className="space-y-4">
         {manual && (
@@ -376,7 +362,16 @@ export function PostDetail({ post: initialPost, canEdit, canApprove }: PostDetai
                   <h2 className="text-sm font-semibold">{meta.label} · {formatLabel(variant)}</h2>
                   <span className="text-xs text-mist-500 [overflow-wrap:anywhere]">{variant.account.accountName}</span>
                 </div>
-                {!isDraft && <StatusBadge status={variant.status} />}
+                <div className="flex flex-wrap items-center gap-3">
+                  {!isDraft && <StatusBadge status={variant.status} />}
+                  {canApprove && canEdit && variant.facebookFeed && !busy && (
+                    <FacebookTextEditor postId={post.id} variantId={variant.id} accountName={variant.account.accountName}
+                      onSaved={(message, updatedAt) => {
+                        setPost(current => ({ ...current, updatedAt, variants: current.variants.map(v =>
+                          v.id === variant.id ? { ...v, content: message } : v) }));
+                      }} />
+                  )}
+                </div>
               </div>
 
               <PostReviewContent

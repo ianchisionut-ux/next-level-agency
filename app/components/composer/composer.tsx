@@ -17,6 +17,22 @@ export interface ComposerAccount {
   accountName: string;
 }
 
+export interface ComposerEditor {
+  id: string;
+  mode: "edit" | "copy";
+  expectedUpdatedAt: string;
+  title: string;
+  proposedAt: string | null;
+  scheduled: boolean;
+  overrides: boolean;
+  useSameContent: boolean;
+  campaigns: { id: string; name: string }[];
+  variants: {
+    platform: PlatformKey; accountId: string; content: string; mediaUrls: string[];
+    contentTags: string[]; publishFormat: string; settings: unknown;
+  }[];
+}
+
 interface VariantState {
   content: string;
   mediaUrls: string[];
@@ -117,6 +133,7 @@ export function Composer({
   bestTimeHint = null,
   campaignId = null,
   campaignName = null,
+  editor,
 }: {
   accounts: ComposerAccount[];
   workspaceId: string;
@@ -125,6 +142,7 @@ export function Composer({
   bestTimeHint?: BestTime | null;
   campaignId?: string | null;
   campaignName?: string | null;
+  editor?: ComposerEditor;
 }) {
   const router = useRouter();
   const availablePlatforms = useMemo(
@@ -132,17 +150,33 @@ export function Composer({
     [accounts]
   );
 
-  const initialPlatforms = campaignId ? availablePlatforms.filter(isMeta) : availablePlatforms;
+  const originals = editor?.variants ?? [];
+  const first = originals[0];
+  const initialPlatforms = editor ? originals.map(v => v.platform) : campaignId ? availablePlatforms.filter(isMeta) : availablePlatforms;
+  const [title, setTitle] = useState(editor?.title ?? "");
+  const [campaign, setCampaign] = useState(campaignId);
+  const [destinations, setDestinations] = useState<Record<string, string>>(() =>
+    Object.fromEntries(originals.map(v => [v.platform, v.accountId])));
+  function accountFor(platform: PlatformKey) {
+    const id = destinations[platform];
+    return accounts.find(a => a.platform === platform && (!id || id === a.id));
+  }
+  const [confirmUnschedule, setConfirmUnschedule] = useState(false);
   const [selected, setSelected] = useState<Set<PlatformKey>>(() => new Set(initialPlatforms));
-  const [useSameContent, setUseSameContent] = useState(true);
-  const [sharedContent, setSharedContent] = useState("");
-  const CONTENT_TAG_OPTIONS = ["Educațional", "Promoțional", "Behind the scenes", "Testimonial", "Anunț", "Distractiv"];
-  const [contentTags, setContentTags] = useState<string[]>([]);
-  const [sharedMedia, setSharedMedia] = useState<string[]>([]);
+  const [useSameContent, setUseSameContent] = useState(() => !editor || (editor.useSameContent &&
+    originals.every(v => v.content === first.content && JSON.stringify(v.mediaUrls) === JSON.stringify(first.mediaUrls))));
+  const [sharedContent, setSharedContent] = useState(first?.content ?? "");
+  const originalTags = [...new Set(originals.flatMap(v => v.contentTags))];
+  const CONTENT_TAG_OPTIONS = [...new Set(["Educațional", "Promoțional", "Behind the scenes", "Testimonial", "Anunț", "Distractiv", ...originalTags])];
+  const [contentTags, setContentTags] = useState<string[]>(originalTags);
+  const [sharedMedia, setSharedMedia] = useState<string[]>(first?.mediaUrls ?? []);
   const [activeTab, setActiveTab] = useState<PlatformKey | null>(initialPlatforms[0] ?? null);
-  const [perPlatform, setPerPlatform] = useState<Record<string, VariantState>>({});
-  const [scheduledAt, setScheduledAt] = useState("");
-  const [publishFormat, setPublishFormat] = useState<PublishFormat>("POST");
+  const [perPlatform, setPerPlatform] = useState<Record<string, VariantState>>(() => Object.fromEntries(
+    originals.map(v => [v.platform, { content: v.content, mediaUrls: v.mediaUrls, scheduledAt: "" }])
+  ));
+  const [scheduledAt, setScheduledAt] = useState(() => toBucharestInput(editor?.proposedAt ?? null));
+  const originalFormat = originals.find(v => isMeta(v.platform))?.publishFormat;
+  const [publishFormat, setPublishFormat] = useState<PublishFormat>(originalFormat === "STORY" || originalFormat === "REEL" ? originalFormat : "POST");
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [dictating, setDictating] = useState(false);
@@ -152,15 +186,16 @@ export function Composer({
   const [error, setError] = useState<string | null>(null);
   const [tiktokCreator, setTikTokCreator] = useState<TikTokCreatorInfo | null>(null);
   const [tiktokLoading, setTikTokLoading] = useState(false);
+  const previousSettings = originals.find(v => v.platform === "TIKTOK")?.settings as Partial<TikTokSettings> | undefined;
   const [tiktokSettings, setTikTokSettings] = useState<TikTokSettings>({
-    privacyLevel: "",
-    allowComment: false,
-    allowDuet: false,
-    allowStitch: false,
-    commercialDisclosure: false,
-    brandContentToggle: false,
-    brandOrganicToggle: false,
-    isAigc: false,
+    privacyLevel: previousSettings?.privacyLevel ?? "",
+    allowComment: previousSettings?.allowComment === true,
+    allowDuet: previousSettings?.allowDuet === true,
+    allowStitch: previousSettings?.allowStitch === true,
+    commercialDisclosure: previousSettings?.commercialDisclosure === true,
+    brandContentToggle: previousSettings?.brandContentToggle === true,
+    brandOrganicToggle: previousSettings?.brandOrganicToggle === true,
+    isAigc: previousSettings?.isAigc === true,
   });
   const [tiktokConsent, setTikTokConsent] = useState(false);
 
@@ -169,7 +204,7 @@ export function Composer({
     setDictating(active);
   }
 
-  const tiktokAccount = selected.has("TIKTOK") ? accounts.find((a) => a.platform === "TIKTOK") : undefined;
+  const tiktokAccount = selected.has("TIKTOK") ? accountFor("TIKTOK") : undefined;
   useEffect(() => {
     if (!tiktokAccount) return;
     setTikTokLoading(true);
@@ -202,11 +237,15 @@ export function Composer({
     };
   });
   const gallery = entries.some(v => isMeta(v.platform) && v.mediaUrls.length > 1);
-  const review = requiresReview(campaignId, entries);
+  const review = !!editor || requiresReview(campaignId, entries);
   const mixedDestinations = (story || gallery) && activePlatforms.some(p => !isMeta(p));
-  const hasIgnoredOverrides = review && activePlatforms.some(p => getVariant(p).scheduledAt);
+  const hasIgnoredOverrides = editor?.overrides || (review && activePlatforms.some(p => getVariant(p).scheduledAt));
+  const missingAccounts = [...selected].filter(p => !accountFor(p));
 
   function togglePlatform(p: PlatformKey) {
+    if (editor && !selected.has(p) && !perPlatform[p]) {
+      updateVariant(p, { content: sharedContent, mediaUrls: sharedMedia });
+    }
     setSelected((prev) => {
       const next = new Set(prev);
       if (next.has(p)) next.delete(p);
@@ -217,6 +256,21 @@ export function Composer({
       const remaining = availablePlatforms.filter((x) => (selected.has(x) ? x !== p : x === p));
       setActiveTab(remaining[0] ?? null);
     }
+  }
+
+  function toggleShared() {
+    if (editor && useSameContent) {
+      setPerPlatform(prev => ({ ...prev, ...Object.fromEntries(activePlatforms.map(p =>
+        [p, { content: sharedContent, mediaUrls: sharedMedia, scheduledAt: "" }])) }));
+    } else if (editor && activeTab) {
+      const source = getVariant(activeTab);
+      const differs = activePlatforms.some(p => getVariant(p).content !== source.content ||
+        JSON.stringify(getVariant(p).mediaUrls) !== JSON.stringify(source.mediaUrls));
+      if (differs && !confirm(`Folosești textul și imaginile de pe ${PLATFORM_META[activeTab].label} pentru toate platformele selectate?`)) return;
+      setSharedContent(source.content);
+      setSharedMedia(source.mediaUrls);
+    }
+    setUseSameContent(v => !v);
   }
 
   function getVariant(p: PlatformKey): VariantState {
@@ -267,7 +321,10 @@ export function Composer({
       const { upload } = await import("@vercel/blob/client");
       let next = current;
       for (const file of files) {
-        const blob = await upload(file.name, file, {
+        const ext = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "video/mp4": "mp4", "video/quicktime": "mov" } as Record<string, string>)[file.type];
+        if (editor && !ext) throw new Error("Folosește o imagine JPEG, PNG, WebP sau un clip MP4/MOV.");
+        const path = editor ? `post-edits/${workspaceId}/${crypto.randomUUID()}.${ext}` : file.name;
+        const blob = await upload(path, file, {
           access: "public",
           handleUploadUrl: "/api/media/upload",
         });
@@ -287,6 +344,14 @@ export function Composer({
   async function handleSubmit(publishNow: boolean) {
     if (submitting || uploading || dictatingRef.current || (publishNow && review)) return;
     setError(null);
+    if (missingAccounts.length > 0) {
+      setError("Alege un cont activ sau elimină destinațiile deconectate.");
+      return;
+    }
+    if (editor?.scheduled && !confirmUnschedule) {
+      setError("Confirmă retragerea programării înainte de salvare.");
+      return;
+    }
     if (activePlatforms.length === 0) {
       setError("Alege cel puțin o platformă.");
       return;
@@ -345,7 +410,7 @@ export function Composer({
     }
 
     const variants = entries.map(({ platform: p, content, mediaUrls, publishFormat: format }) => {
-      const account = accounts.find((a) => a.platform === p)!;
+      const account = accountFor(p)!;
       const override = review ? "" : getVariant(p).scheduledAt;
       // Extragem automat hashtag-urile scrise in text (#exemplu), ca sa fie
       // urmarite corect pe pagina de Analytics - nu trebuie introduse separat.
@@ -356,7 +421,8 @@ export function Composer({
         content,
         mediaUrls,
         hashtags,
-        contentTags,
+        contentTags: editor && JSON.stringify(originalTags) === JSON.stringify(contentTags)
+          ? originals.find(v => v.platform === p)?.contentTags ?? contentTags : contentTags,
         publishFormat: format,
         platformSettings: p === "TIKTOK" ? {
           ...tiktokSettings,
@@ -376,8 +442,22 @@ export function Composer({
       return;
     }
 
+    let leavingEditor = false;
     setSubmitting(true);
     try {
+      if (editor) {
+        const response = await fetch(`/api/posts/${editor.id}/edit`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ workspaceId, mode: editor.mode, expectedUpdatedAt: editor.expectedUpdatedAt,
+            title: title.trim(), campaignId: campaign, useSameContent, proposedAt: proposal ?? null, variants, confirmUnschedule }),
+        });
+        const saved = await response.json();
+        if (!response.ok || !saved.id) throw new Error(saved.error || "Modificările nu au fost salvate.");
+        router.replace(`/dashboard/posts/${saved.id}`);
+        router.refresh();
+        leavingEditor = true;
+        return;
+      }
       const res = await fetch("/api/posts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -399,7 +479,7 @@ export function Composer({
     } catch (err) {
       setError(err instanceof Error ? err.message : "Eroare la salvare");
     } finally {
-      setSubmitting(false);
+      if (!leavingEditor) setSubmitting(false);
     }
   }
 
@@ -417,7 +497,24 @@ export function Composer({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
       <div className="min-w-0 space-y-5">
-        {campaignName && (
+        {editor && (
+          <div className="glass-card grid gap-4 rounded-2xl p-4 sm:grid-cols-2 sm:p-5">
+            <label className="min-w-0 text-sm font-medium">
+              Titlul postării
+              <input value={title} onChange={event => setTitle(event.target.value)} maxLength={200}
+                placeholder="Adaugă un titlu" className="input mt-2 w-full" />
+            </label>
+            <label className="min-w-0 text-sm font-medium">
+              Campanie
+              <select value={campaign ?? ""} onChange={event => setCampaign(event.target.value || null)}
+                className="input mt-2 w-full">
+                <option value="">Fără campanie</option>
+                {editor.campaigns.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </label>
+          </div>
+        )}
+        {!editor && campaignName && (
           <div className="rounded-xl border border-signal/30 bg-signal-soft px-4 py-2.5 text-sm text-signal-bright">
             Această postare va fi asociată campaniei <strong>{campaignName}</strong>
           </div>
@@ -425,11 +522,11 @@ export function Composer({
 
         {/* Selector platforme */}
         <div className="glass-card rounded-2xl p-5">
-          <p className="text-xs text-mist-500 uppercase tracking-wide mb-3">Publică pe</p>
+          <p className="text-xs text-mist-500 uppercase tracking-wide mb-3">{editor ? "Conturile postării" : "Publică pe"}</p>
           <div className="flex flex-wrap gap-2">
             {availablePlatforms.map((p) => {
               const meta = PLATFORM_META[p];
-              const account = accounts.find((a) => a.platform === p)!;
+              const account = accountFor(p);
               const active = selected.has(p);
               return (
                 <button
@@ -444,11 +541,31 @@ export function Composer({
                 >
                   <PlatformIcon platform={p} size={16} />
                   {meta.label}
-                  <span className="text-xs text-mist-500">· {account.accountName}</span>
+                  <span className="text-xs text-mist-500">· {account?.accountName ?? "Alege contul"}</span>
                 </button>
               );
             })}
           </div>
+          {editor && [...selected].map(p => {
+            const options = accounts.filter(a => a.platform === p);
+            if (!options.length) return <p key={p} role="alert" className="mt-3 text-sm text-state-warning">
+              Contul {PLATFORM_META[p].label} a fost deconectat. Reconectează-l sau{" "}
+              <button type="button" className="underline" onClick={() => togglePlatform(p)}>elimină destinația</button>.
+            </p>;
+            if (options.length === 1 && accountFor(p)) return null;
+            return <label key={p} className="mt-3 block text-sm font-medium">
+              Cont {PLATFORM_META[p].label}
+              <select value={accountFor(p)?.id ?? ""} className="input mt-2 w-full"
+                onChange={event => {
+                  const id = event.target.value;
+                  if (p === "TIKTOK") setTikTokConsent(false);
+                  setDestinations(prev => ({ ...prev, [p]: id }));
+                }}>
+                <option value="" disabled>Alege un cont activ</option>
+                {options.map(a => <option key={a.id} value={a.id}>{a.accountName}</option>)}
+              </select>
+            </label>;
+          })}
           {hasMeta && (
             <div className="mt-4 border-t border-ink-700 pt-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -577,7 +694,8 @@ export function Composer({
             type="button"
             role="switch"
             aria-checked={useSameContent}
-            onClick={() => setUseSameContent((v) => !v)}
+            aria-label="Același conținut pe toate platformele"
+            onClick={toggleShared}
             className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
               useSameContent ? "bg-signal" : "bg-ink-600"
             }`}
@@ -789,6 +907,13 @@ export function Composer({
               : "Lasă câmpul gol și apasă „Publică acum” pentru postare imediată."}
           </p>
           {hasIgnoredOverrides && <p className="mt-1 text-xs text-mist-400">Orele individuale setate anterior vor fi ignorate.</p>}
+          {editor?.scheduled && (
+            <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+              <input type="checkbox" checked={confirmUnschedule} onChange={event => setConfirmUnschedule(event.target.checked)}
+                className="mt-0.5 size-5 shrink-0" />
+              Confirm că retrag programarea la salvare. Noua versiune rămâne ciornă până la o nouă aprobare.
+            </label>
+          )}
         </div>
 
         {error && (
@@ -798,13 +923,17 @@ export function Composer({
         )}
 
         <div className="flex gap-3">
+          {editor && <button type="button" disabled={submitting || uploading} className="px-2 text-sm font-medium text-mist-500"
+            onClick={() => { if (confirm("Renunți la modificările nesalvate?")) router.replace(`/dashboard/posts/${editor.id}`); }}>
+            Renunță
+          </button>}
           <button
             onClick={() => handleSubmit(false)}
-            disabled={submitting || uploading || dictating || mixedDestinations}
-            className="flex-1 rounded-xl border border-ink-600 hover:border-ink-500 active:scale-[0.98] text-mist-100 text-sm font-medium py-3 transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            disabled={submitting || uploading || dictating || mixedDestinations || (editor?.scheduled && !confirmUnschedule)}
+            className={`flex-1 rounded-xl border px-3 text-sm font-medium py-3 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 ${editor ? "bg-signal text-white border-signal hover:bg-signal-bright" : "border-ink-600 hover:border-ink-500 text-mist-100"}`}
           >
             {submitting && <ButtonSpinner />}
-            {review ? "Salvează ciorna și verifică" : scheduledAt ? "Programează" : "Salvează ca ciornă"}
+            {editor?.mode === "copy" ? "Salvează copia ca ciornă" : review ? "Salvează ciorna și verifică" : scheduledAt ? "Programează" : "Salvează ca ciornă"}
           </button>
           {!review && <button
             onClick={() => handleSubmit(true)}
@@ -825,7 +954,7 @@ export function Composer({
           <p className="text-sm text-mist-500">Alege cel puțin o platformă pentru a vedea previzualizarea.</p>
         )}
         {activePlatforms.map((p) => {
-          const account = accounts.find((a) => a.platform === p)!;
+          const account = accountFor(p);
           const content = useSameContent ? sharedContent : getVariant(p).content;
           const mediaUrls = useSameContent ? sharedMedia : getVariant(p).mediaUrls;
           return (
@@ -834,7 +963,7 @@ export function Composer({
                 platform={p}
                 content={content}
                 mediaUrls={mediaUrls}
-                accountName={account.accountName}
+                accountName={account?.accountName ?? "Alege contul"}
                 story={story && isMeta(p)}
               />
             </div>

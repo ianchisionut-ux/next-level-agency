@@ -2,7 +2,7 @@ import Link from "@/components/IntentLink";
 import { ArrowUpRight, Orbit } from "lucide-react";
 import InteractiveCore from "@/components/InteractiveCore";
 
-export default function HomeHero() {
+export default function HomeHero({ hasProjects }: { hasProjects: boolean }) {
   return (
     <section className="nl-hero" aria-labelledby="hero-title">
       {/* React hoists these hints into head; only the matching viewport loads. */}
@@ -34,7 +34,9 @@ export default function HomeHero() {
           <p className="nl-hero-description">Conectăm strategia, designul și automatizările într-un singur ecosistem. Pentru afaceri din Zalău, Sălaj și din toată România care vor să crească online.</p>
           <div className="nl-hero-actions">
             <Link href="/chestionar-audit" data-magnetic className="nl-primary-cta">Hai să construim ceva <ArrowUpRight size={19} aria-hidden="true" /></Link>
-            <Link href="/portofoliu" data-magnetic className="nl-secondary-cta">Explorează proiectele <span aria-hidden="true">↗</span></Link>
+            <Link href={hasProjects ? "/portofoliu" : "/servicii"} data-magnetic className="nl-secondary-cta">
+              {hasProjects ? "Explorează proiectele" : "Explorează serviciile"} <span aria-hidden="true">↗</span>
+            </Link>
           </div>
           <div className="nl-hero-disciplines" aria-label="Serviciile agenției"><span>Strategie & branding</span><span>Web & SEO</span><span>AI & automatizări</span></div>
         </div>

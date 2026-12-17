@@ -12,3 +12,7 @@ CREATE TABLE IF NOT EXISTS "PortfolioItem" (
 
 CREATE UNIQUE INDEX IF NOT EXISTS "PortfolioItem_kind_title_ci_key" ON "PortfolioItem" ("kind", lower("title"));
 CREATE UNIQUE INDEX IF NOT EXISTS "PortfolioItem_kind_url_key" ON "PortfolioItem" ("kind", "url");
+
+ALTER TABLE "PortfolioItem"
+  ADD COLUMN IF NOT EXISTS "revision" INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS "removedAt" TIMESTAMP(3);

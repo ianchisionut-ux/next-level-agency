@@ -79,58 +79,70 @@ export const process = [
 // url        -> site-ul brandului (click pe card deschide acest link)
 // -----------------------------------------------------------------------------
 export type Client = {
+  id?: string;
   name: string;
   logo: string;
   url: string;
 };
 
-export const clients: Client[] = [
+// IDs remain stable when the display name or logo is edited in Signal.
+export const clients: (Client & { id: string })[] = [
   {
+    id: "brand-ceramic",
     name: "Ceramic & Stone Evolutione",
     logo: "/clients/ceramic-stone-evolutione.png",
     url: "https://www.facebook.com/profile.php?id=100044975814310",
   },
  {
+    id: "brand-hidrotechnika",
     name: "Hidrotechnika",
     logo: "/clients/ht.png",
     url: "https://irigatiiprofesionale.ro/",
   },
   {
+    id: "brand-electromit",
     name: "DR MITICA - Electromit serv",
     logo: "/clients/electromit.png",
     url: "https://electromitserv.ro/",
   },
 {
+    id: "brand-incognito",
     name: "Incognito Escape Meses",
     logo: "/clients/incognito.png",
     url: "https://www.facebook.com/profile.php?id=61570213177692",
   },
   {
+    id: "brand-pm-customs",
     name: "PM CUSTOMS",
     logo: "/clients/pmcustoms.png",
     url: "https://www.pmcustoms.us",
   },
   {
+    id: "brand-dracula",
     name: "Dracula Soil",
     logo: "/clients/dracula.png",
     url: "https://www.draculasoil.com",
   },
 {
+    id: "brand-v8",
     name: "Prosecco V8",
     logo: "/clients/v8.png",
     url: "https://www.instagram.com/prosecco.v8/",
   },
 {
+    id: "brand-luca",
     name: "Luca Garden",
     logo: "/clients/lg.png",
     url: "#",
   },
   {
+    id: "brand-sav-haus",
     name: "SAV Haus",
     logo: "/clients/sav-haus.webp",
     url: "https://sav-haus.ro/",
   },
   {
+    id: "brand-obelix",
     name: "Obelix DecoRoom",
     logo: "/clients/obelix-decoroom.png",
     url: "https://www.facebook.com/profile.php?id=61572613300230",

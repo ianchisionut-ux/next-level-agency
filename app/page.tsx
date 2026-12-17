@@ -25,12 +25,13 @@ export default async function HomePage() {
     getPublicPortfolioCatalog(),
     getPublicProjectDescriptions(),
   ]);
+  const hasProjects = projects.length > 0;
   return <HomeMotion>
     <JsonLd data={businessSchema} />
     <a className="nl-skip" href="#main-content">Sari la conținut</a>
     <Header />
     <main id="main-content">
-      <HomeHero />
+      <HomeHero hasProjects={hasProjects} />
       <section className="nl-platforms" aria-label="Platforme cu care lucrăm"><div className="nl-section-shell"><p>Platformele tale.<br /><strong>Un ecosistem conectat.</strong></p><TrustMarquee items={trustedBy} /></div></section>
       <ClientsSection clients={clients} />
       <WebDevelopment projects={projects} descriptions={projectDescriptions} />
@@ -43,7 +44,7 @@ export default async function HomePage() {
           <details><summary>Ce servicii oferă Next Level?</summary><p>Conectăm strategia de brand, campaniile de marketing digital, web designul, SEO și automatizările. Vezi <Link href="/servicii">serviciile noastre</Link> și alegem împreună ce susține obiectivele afacerii tale.</p></details>
           <details><summary>Lucrați doar cu afaceri din Zalău și Sălaj?</summary><p>Suntem în Sălaj și colaborăm și la distanță cu afaceri din România. Putem discuta proiectul online, iar brief-ul și etapele de lucru sunt stabilite împreună.</p></details>
           <details><summary>Cât costă un site sau o campanie de marketing?</summary><p>Costul depinde de pagini, funcționalități, conținut și obiective. Completează <Link href="/chestionar-audit">brief-ul proiectului</Link> pentru o propunere adaptată nevoilor tale; pentru un site simplu există și <Link href="/chestionar-site-prezentare">chestionarul rapid</Link>.</p></details>
-          <details><summary>Cum începem colaborarea?</summary><p>Ne spui despre afacerea ta, analizăm obiectivele și stabilim soluția și etapele înainte de implementare. Poți vedea <Link href="/portofoliu">proiectele din portofoliu</Link> sau ne poți scrie din <Link href="/contact">pagina de contact</Link>.</p></details>
+          <details><summary>Cum începem colaborarea?</summary><p>Ne spui despre afacerea ta, analizăm obiectivele și stabilim soluția și etapele înainte de implementare. {hasProjects ? <>Poți vedea <Link href="/portofoliu">proiectele din portofoliu</Link> sau ne poți scrie din</> : "Ne poți scrie din"} <Link href="/contact">pagina de contact</Link>.</p></details>
         </div>
       </div></section>
       <section className="nl-next-level" aria-labelledby="next-level-title"><div className="nl-section-shell"><div className="nl-next-card">

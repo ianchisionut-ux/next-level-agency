@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
-import { getCurrentUser } from "@/lib/session";
+import { getActiveWorkspaceMember, getCurrentUser } from "@/lib/session";
 
 /**
  * Genereaza doar un TOKEN de autorizare pentru upload - fisierul propriu-zis
@@ -16,9 +16,16 @@ export async function POST(req: NextRequest) {
     const jsonResponse = await handleUpload({
       body,
       request: req,
-      onBeforeGenerateToken: async () => {
+      onBeforeGenerateToken: async (pathname) => {
         const user = await getCurrentUser();
         if (!user) throw new Error("Neautentificat");
+        if (pathname.startsWith("post-edits/")) {
+          const member = await getActiveWorkspaceMember(user.userId);
+          if (!member || member.role === "VIEWER" || !pathname.startsWith(`post-edits/${member.workspaceId}/`) ||
+            !/^post-edits\/[\w-]+\/[a-f0-9-]+\.(?:jpe?g|png|webp|mp4|mov)$/i.test(pathname)) {
+            throw new Error("Verifică spațiul activ și formatul fișierului.");
+          }
+        }
 
         return {
           allowedContentTypes: [

@@ -1,7 +1,8 @@
-import { clients as defaultClients, type Client } from "@/lib/data";
+import type { Client } from "@/lib/data";
 import Image from "next/image";
 
-export default function ClientsSection({ clients = defaultClients }: { clients?: readonly Client[] } = {}) {
+export default function ClientsSection({ clients }: { clients: readonly Client[] }) {
+  if (!clients.length) return null;
   return (
     <section className="client-showcase bg-paper py-20 text-slate-900">
       <div className="mx-auto max-w-7xl px-6">
@@ -30,7 +31,7 @@ export default function ClientsSection({ clients = defaultClients }: { clients?:
               </div>
             );
             return client.url && client.url !== "#" ? <a
-              key={client.logo}
+              key={client.id ?? client.logo}
               href={client.url}
               target="_blank"
               rel="noopener noreferrer"
@@ -39,7 +40,7 @@ export default function ClientsSection({ clients = defaultClients }: { clients?:
             >
               {logo}
             </a>
-            : <div key={client.logo} className="client-logo-tile flex items-center justify-center">{logo}</div>;
+            : <div key={client.id ?? client.logo} className="client-logo-tile flex items-center justify-center">{logo}</div>;
           })}
         </div>
       </div>

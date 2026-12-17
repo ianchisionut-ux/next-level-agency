@@ -1,4 +1,4 @@
-import { webProjects, type WebProject } from "@/lib/data";
+import type { WebProject } from "@/lib/data";
 import Image from "next/image";
 import { ChevronDown } from "lucide-react";
 import ProjectPreview from "@/components/ProjectPreview";
@@ -33,11 +33,12 @@ function ProjectDescription({ description, title }: { description: string; title
   );
 }
 
-export default function WebDevelopment({ layout = "showcase", projects = webProjects, descriptions = {} }: {
+export default function WebDevelopment({ layout = "showcase", projects, descriptions = {} }: {
   layout?: "showcase" | "compact";
-  projects?: readonly WebProject[];
+  projects: readonly WebProject[];
   descriptions?: Record<string, string>;
-} = {}) {
+}) {
+  if (!projects.length) return null;
   const compact = layout === "compact";
   const featuredPair = !compact && projects.length % 3 === 2;
   return (
@@ -53,38 +54,32 @@ export default function WebDevelopment({ layout = "showcase", projects = webProj
           </p>
         </div>
 
-        {projects.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-line-light bg-paper-soft p-10 text-center text-sm text-ink-soft">
-            Selecția de proiecte web este în curs de actualizare.
-          </div>
-        ) : (
-          <div className={`nl-work-grid ${featuredPair ? "" : "nl-work-grid--uniform"} grid grid-cols-1 gap-6 sm:grid-cols-2 ${compact ? "" : "lg:grid-cols-3"}`}>
-            {projects.map((project, index) => {
-              const description = descriptions[project.id]?.trim();
-              return (
-                <ProjectPreview
-                  key={project.id}
-                  url={project.url}
-                  title={project.title}
-                  thumbnail={<Image
-                    src={project.thumbnail}
-                    alt={`Site-ul ${project.title}`}
-                    fill
-                    unoptimized={!project.thumbnail.startsWith("/")}
-                    sizes={`(min-width: 1024px) ${compact ? 520 : featuredPair && index < 2 ? 640 : 400}px, (min-width: 640px) 50vw, 100vw`}
-                    className={`h-full w-full object-cover motion-safe:transition motion-safe:duration-300 ${project.previewCrop ? "scale-[1.35] object-center motion-safe:group-hover:scale-[1.39]" : "object-top motion-safe:group-hover:scale-105"}`}
-                  />}
-                  details={description ? <ProjectDescription description={description} title={project.title} /> : undefined}
-                >
-                  <a href={project.url} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between gap-3 p-5">
-                    <h3 className="font-bold text-slate-900">{project.title}</h3>
-                    <span className="text-sm font-semibold text-blue">Vezi site-ul →</span>
-                  </a>
-                </ProjectPreview>
-              );
-            })}
-          </div>
-        )}
+        <div className={`nl-work-grid ${featuredPair ? "" : "nl-work-grid--uniform"} grid grid-cols-1 gap-6 sm:grid-cols-2 ${compact ? "" : "lg:grid-cols-3"}`}>
+          {projects.map((project, index) => {
+            const description = descriptions[project.id]?.trim();
+            return (
+              <ProjectPreview
+                key={project.id}
+                url={project.url}
+                title={project.title}
+                thumbnail={<Image
+                  src={project.thumbnail}
+                  alt={`Site-ul ${project.title}`}
+                  fill
+                  unoptimized={!project.thumbnail.startsWith("/")}
+                  sizes={`(min-width: 1024px) ${compact ? 520 : featuredPair && index < 2 ? 640 : 400}px, (min-width: 640px) 50vw, 100vw`}
+                  className={`h-full w-full object-cover motion-safe:transition motion-safe:duration-300 ${project.previewCrop ? "scale-[1.35] object-center motion-safe:group-hover:scale-[1.39]" : "object-top motion-safe:group-hover:scale-105"}`}
+                />}
+                details={description ? <ProjectDescription description={description} title={project.title} /> : undefined}
+              >
+                <a href={project.url} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between gap-3 p-5">
+                  <h3 className="wrap-anywhere font-bold text-slate-900">{project.title}</h3>
+                  <span className="shrink-0 text-sm font-semibold text-blue">Vezi site-ul →</span>
+                </a>
+              </ProjectPreview>
+            );
+          })}
+        </div>
       </div>
     </section>
   );

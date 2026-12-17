@@ -73,21 +73,27 @@ for (let bits = 0; bits < 16; bits++) {
 const data = {};
 vm.runInNewContext(compile('lib/data.ts'), { exports: data });
 const mockImage = { __esModule: true, default: ({ fill, unoptimized, ...props }) => React.createElement('img', { ...props, 'data-unoptimized': unoptimized || undefined }) };
-const web = {};
-vm.runInNewContext(compile('components/WebDevelopment.tsx'), { exports: web,
-  require(name) {
-    if (name === 'react/jsx-runtime') return require(name);
-    if (name === '@/lib/data') return data;
-    if (name === '@/components/ProjectPreview') return api;
-    if (name === 'next/image') return mockImage;
-    if (name === 'lucide-react') return require(name);
-    if (name === './web-development.module.css') return { description: 'description', teaser: 'teaser', details: 'details', chevron: 'chevron' };
-    throw new Error(`Unexpected dependency ${name}`);
-  },
-});
+function loadShowcase(file) {
+  const component = {};
+  vm.runInNewContext(compile(file), {
+    exports: component,
+    require(name) {
+      if (name === 'react/jsx-runtime') return require(name);
+      if (name === '@/components/ProjectPreview') return api;
+      if (name === 'next/image') return mockImage;
+      if (name === 'lucide-react') return require(name);
+      if (name === './web-development.module.css') return { description: 'description', teaser: 'teaser', details: 'details', chevron: 'chevron' };
+      throw new Error(`Unexpected dependency ${name}`);
+    },
+  });
+  return component.default;
+}
+const web = loadShowcase('components/WebDevelopment.tsx');
+const clients = loadShowcase('components/ClientsSection.tsx');
 const [describedProject, undescribedProject, shortProject, longProject] = data.webProjects;
 const longDescription = `${'Funcționalități '.repeat(12)}pentru proiect`;
-const html = renderToStaticMarkup(React.createElement(web.default, {
+const html = renderToStaticMarkup(React.createElement(web, {
+  projects: data.webProjects,
   descriptions: {
     [describedProject.id]: 'Un site & o platformă. Descrierea continuă aici <script>alert(1)</script>\nÎncă o linie.',
     [undescribedProject.id]: '   ',
@@ -132,13 +138,29 @@ checkNesting(parseDocument(html));
 
 const uploadedThumbnail = 'https://fixture.public.blob.vercel-storage.com/portfolio/project.webp';
 const uploadedProject = { id: 'uploaded', title: 'Proiect adăugat', url: 'https://example.com/', thumbnail: uploadedThumbnail };
-const catalogHtml = renderToStaticMarkup(React.createElement(web.default, {
+const catalogHtml = renderToStaticMarkup(React.createElement(web, {
   projects: [...data.webProjects, uploadedProject],
   descriptions: { [uploadedProject.id]: 'Descriere publicată din dashboard.' },
 }));
 assert.ok(catalogHtml.includes(`src="${uploadedThumbnail}"`) && catalogHtml.includes('data-unoptimized="true"'), 'An already optimized upload is rendered directly');
 assert.ok(catalogHtml.includes(`href="${uploadedProject.url}"`) && catalogHtml.includes('Descriere publicată din dashboard.'), 'The supplied project catalog renders the saved link and description');
 assert.equal((catalogHtml.match(/<button\b/g) || []).length, urls.length, 'New uploads do not add unapproved iframes');
+
+const original = data.webProjects.find(project => project.url === urls[0]);
+const edited = { ...uploadedProject, id: original.id, title: 'Nume nou' };
+const editedHtml = renderToStaticMarkup(React.createElement(web, {
+  projects: [edited],
+  descriptions: { [edited.id]: 'Descriere actuală.', [describedProject.id]: 'Descriere retrasă.' },
+}));
+assert.ok(editedHtml.includes('alt="Site-ul Nume nou"') && editedHtml.includes(`href="${edited.url}"`) && editedHtml.includes('Descriere actuală.'));
+assert.ok(!editedHtml.includes(original.title) && !editedHtml.includes(describedProject.url) && !editedHtml.includes('Descriere retrasă.'));
+assert.doesNotMatch(editedHtml, /<(button|iframe)\b/, 'Changing an allowed project URL does not transfer preview privileges');
+const brand = { ...data.clients[0], name: 'Brand actualizat', logo: uploadedThumbnail };
+const brandHtml = renderToStaticMarkup(React.createElement(clients, { clients: [brand] }));
+assert.ok(brandHtml.includes('alt="Brand actualizat"') && brandHtml.includes('aria-label="Brand actualizat"'));
+assert.ok(brandHtml.includes(`src="${brand.logo}"`) && !brandHtml.includes(data.clients[0].logo));
+assert.equal(renderToStaticMarkup(React.createElement(web, { projects: [] })), '');
+assert.equal(renderToStaticMarkup(React.createElement(clients, { clients: [] })), '');
 
 // Execute actual component handlers and effects with a deterministic browser,
 // without loading any frame, browser, network service or database.

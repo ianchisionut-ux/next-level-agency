@@ -33,11 +33,12 @@ export default async function PostDetailPage({ params }: { params: Promise<{ id:
           content: true,
           mediaUrls: true,
           status: true,
+          externalPostId: true,
           errorLog: true,
           retryCount: true,
           scheduledAt: true,
           publishedAt: true,
-          account: { select: { accountName: true } },
+          account: { select: { accountName: true, isActive: true, externalId: true, workspaceId: true } },
         },
       },
     },
@@ -46,8 +47,17 @@ export default async function PostDetailPage({ params }: { params: Promise<{ id:
 
   return (
     <PostDetail
-      key={post.id}
-      post={{ ...post, editorialApproval: Boolean(post.editorialApproval) }}
+      key={post.id + post.updatedAt.toISOString()}
+      post={{ ...post, editorialApproval: Boolean(post.editorialApproval),
+        variants: post.variants.map(({ externalPostId, account, ...variant }) => ({
+          ...variant, account: { accountName: account.accountName },
+          facebookFeed: (post.status === "PUBLISHED" || post.status === "PARTIALLY_PUBLISHED") &&
+            variant.platform === "FACEBOOK" && variant.status === "PUBLISHED" && !!variant.publishedAt &&
+            variant.publishFormat === "POST" && account.isActive && account.workspaceId === post.workspaceId &&
+            !!externalPostId && /^\d+_\d+$/.test(externalPostId) && externalPostId.split("_")[0] === account.externalId &&
+            variant.mediaUrls.every(url => /\.(jpe?g|png|webp)$/i.test(URL.parse(url)?.pathname ?? "")),
+        })),
+      }}
       canEdit={member.role !== "VIEWER"}
       canApprove={await canApprovePost(user.userId, member.role, post.workspaceId)}
     />

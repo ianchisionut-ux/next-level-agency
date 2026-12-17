@@ -413,6 +413,8 @@ model PortfolioItem {
   title     String   @db.VarChar(120)
   url       String?  @db.VarChar(2048)
   imageUrl  String
+  revision  Int      @default(0)
+  removedAt DateTime?
   createdAt DateTime @default(now())
 
   // The SQL migration enforces case-insensitive title uniqueness per kind.

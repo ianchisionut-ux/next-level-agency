@@ -11,7 +11,7 @@ import Footer from "@/components/Footer";
 import Link from "@/components/IntentLink";
 import JsonLd from "@/components/JsonLd";
 import ServiceExplainer from "@/components/services/ServiceExplainer";
-import { webProjects } from "@/lib/data";
+import { getPublicPortfolioCatalog } from "@/lib/portfolio-catalog";
 import { getServiceDetail, serviceDetails, type ServiceDetailKind } from "@/lib/service-detail-content";
 import { breadcrumbSchema, businessSchema, pageMetadata, SITE_URL } from "@/lib/seo";
 import "../service-detail.css";
@@ -29,6 +29,16 @@ const benefitIcons = {
   automation: [Workflow, ListChecks, ShieldCheck],
 };
 const exampleIcons = [Layers3, MousePointer2, MessageSquare];
+const featuredIds = new Set(["daily-menu", "pm-customs", "bookeasy"]);
+
+async function featuredProjects() {
+  const { projects } = await getPublicPortfolioCatalog();
+  // Keep the original selection across renames and fill any vacancies from the active catalog.
+  return [
+    ...projects.filter(project => featuredIds.has(project.id)),
+    ...projects.filter(project => !featuredIds.has(project.id)),
+  ].slice(0, 3);
+}
 
 export const dynamicParams = false;
 
@@ -58,7 +68,7 @@ export default async function ServiceDetailPage({ params }: PageProps) {
   const inquiryPath = service.kind === "web" ? "/chestionar-audit" : "/contact";
   const illustration = artwork[service.kind];
   const related = serviceDetails.filter(item => item.slug !== service.slug);
-  const projects = webProjects.filter(project => ["Daily Menu", "PM Customs", "BookEasy"].includes(project.title));
+  const projects = service.kind === "web" ? await featuredProjects() : [];
 
   return <>
     <Header />
@@ -96,7 +106,34 @@ export default async function ServiceDetailPage({ params }: PageProps) {
 
       <section className="sd-examples" aria-labelledby="examples-title"><div className="sd-shell"><div className="sd-section-heading"><p className="sd-eyebrow">Puncte de pornire</p><h2 id="examples-title">Cum se poate potrivi afacerii tale.</h2></div><div className="sd-example-grid">{service.examples.map((item, index) => { const ExampleIcon = exampleIcons[index]; return <article key={item.title} className="sd-example"><ExampleIcon size={28} strokeWidth={1.5} aria-hidden="true" /><h3>{item.title}</h3><p>{item.text}</p></article>; })}</div></div></section>
 
-      {service.kind === "web" && <section className="sd-portfolio" aria-labelledby="service-projects-title"><div className="sd-shell"><div className="sd-section-heading"><p className="sd-eyebrow">Exemple reale din portofoliu</p><h2 id="service-projects-title">Idei diferite. Proiecte construite.</h2><p>Explorează câteva dintre site-urile realizate. Le folosim ca puncte de discuție pentru structură și funcții, nu ca promisiune de rezultate identice.</p></div><div className="sd-project-grid">{projects.map(project => <a key={project.url} href={project.url} target="_blank" rel="noopener noreferrer" className="sd-project"><div className="sd-project-image"><Image src={project.thumbnail} alt={`Site-ul ${project.title}, proiect din portofoliul Next Level`} fill sizes="(min-width: 1400px) 420px, (min-width: 801px) 30vw, calc(100vw - 56px)" /></div><div><h3>{project.title}</h3><span>Vezi site-ul</span></div></a>)}</div><Link href="/portofoliu" className="sd-text-link">Vezi întregul portofoliu</Link></div></section>}
+      {projects.length > 0 && (
+        <section className="sd-portfolio" aria-labelledby="service-projects-title">
+          <div className="sd-shell">
+            <div className="sd-section-heading">
+              <p className="sd-eyebrow">Exemple reale din portofoliu</p>
+              <h2 id="service-projects-title">Idei diferite. Proiecte construite.</h2>
+              <p>Explorează câteva dintre site-urile realizate. Le folosim ca puncte de discuție pentru structură și funcții, nu ca promisiune de rezultate identice.</p>
+            </div>
+            <div className="sd-project-grid">
+              {projects.map(project => (
+                <a key={project.id} href={project.url} target="_blank" rel="noopener noreferrer" className="sd-project">
+                  <div className="sd-project-image">
+                    <Image
+                      src={project.thumbnail}
+                      alt={`Site-ul ${project.title}, proiect din portofoliul Next Level`}
+                      fill
+                      unoptimized={!project.thumbnail.startsWith("/")}
+                      sizes="(min-width: 1400px) 420px, (min-width: 801px) 30vw, calc(100vw - 56px)"
+                    />
+                  </div>
+                  <div><h3 className="wrap-anywhere">{project.title}</h3><span className="shrink-0">Vezi site-ul</span></div>
+                </a>
+              ))}
+            </div>
+            <Link href="/portofoliu" className="sd-text-link">Vezi întregul portofoliu</Link>
+          </div>
+        </section>
+      )}
 
       <section className="sd-process" aria-labelledby="service-process-title"><div className="sd-shell"><div className="sd-section-heading"><p className="sd-eyebrow">Cum lucrăm împreună</p><h2 id="service-process-title">Din idee, într-un plan concret.</h2></div><div className="sd-process-grid">{service.process.map((item, index) => <article key={item.title}><div className="sd-process-node" aria-hidden="true">{index === 0 ? <MessageSquare size={22} /> : index === 1 ? <Layers3 size={22} /> : index === 2 ? <Workflow size={22} /> : <Check size={23} />}</div><h3>{item.title}</h3><p>{item.text}</p></article>)}</div></div></section>
 
