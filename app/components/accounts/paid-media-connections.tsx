@@ -18,14 +18,16 @@ const details = {
   adsense: "Venituri estimate din reclamele afișate pe un site ales de tine.",
 };
 
-export function PaidMediaConnections({ workspaceId, name, canManage, returning, failed }: {
-  workspaceId: string; name: string; canManage: boolean; returning?: string; failed: boolean;
+export function PaidMediaConnections({ workspaceId, name, canManage, returning, authorizationError }: {
+  workspaceId: string; name: string; canManage: boolean; returning?: string; authorizationError: string;
 }) {
   const [connections, setConnections] = useState<ConnectionInfo[]>([]);
   const [chooser, setChooser] = useState<Chooser | null>(null);
   const [account, setAccount] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [retryDiscovery, setRetryDiscovery] = useState<ConnectionInfo | null>(null);
+  const [notice, setNotice] = useState(authorizationError);
   const [feedback, setFeedback] = useState("");
   const [confirm, setConfirm] = useState<Provider | null>(null);
   const request = useRef<AbortController | null>(null);
@@ -36,6 +38,8 @@ export function PaidMediaConnections({ workspaceId, name, canManage, returning, 
     const ctrl = new AbortController();
     request.current = ctrl;
     setBusy(true); setError(""); setFeedback(""); setConfirm(null);
+    setRetryDiscovery(null);
+    if (action) setNotice("");
     if (!action || action !== "select") setChooser(null);
     try {
       const result = await fetch(action ? endpoint : endpoint + "?" + new URLSearchParams({ workspaceId }), {
@@ -44,7 +48,11 @@ export function PaidMediaConnections({ workspaceId, name, canManage, returning, 
       });
       const data = await result.json();
       if (ctrl.signal.aborted) return;
-      if (!result.ok) { setError(data.error); return; }
+      if (!result.ok) {
+        if (action === "discover" && item && result.status !== 409) setRetryDiscovery(item);
+        setError(data.error || "Nu am putut accesa integrările.");
+        return;
+      }
       if (data.workspaceId !== workspaceId) throw new Error();
       if (action === "connect") { window.location.assign(data.url); return; }
       const updated: ConnectionInfo[] = data.connections;
@@ -55,14 +63,18 @@ export function PaidMediaConnections({ workspaceId, name, canManage, returning, 
       } else if (item) {
         setChooser(null);
         setFeedback(names[item.provider] + (action === "select" ? " · Selecția a fost salvată pentru " : " · Conectarea a fost eliminată pentru ") + name + ".");
-      } else {
+      } else if (!authorizationError) {
         const opened = updated.find(row => row.provider === returning && row.canSelect && !row.selected);
         if (opened) { void run("discover", opened); return; }
-        if (failed) setError("Autorizarea a fost anulată, a expirat sau nu a primit permisiunile necesare. Reia conectarea din spațiul corect.");
       }
-    } catch { if (!ctrl.signal.aborted) setError("Nu am putut accesa integrările. Reîncarcă pagina."); }
+    } catch {
+      if (!ctrl.signal.aborted) {
+        if (action === "discover" && item) setRetryDiscovery(item);
+        setError("Nu am putut accesa integrările. Încearcă din nou.");
+      }
+    }
     finally { if (!ctrl.signal.aborted) setBusy(false); }
-  }, [workspaceId, returning, failed, name]);
+  }, [workspaceId, returning, authorizationError, name]);
 
   useEffect(() => {
     void run();
@@ -77,7 +89,15 @@ export function PaidMediaConnections({ workspaceId, name, canManage, returning, 
       </div>
       <Link href="/dashboard/campaigns/paid" className="text-sm font-bold text-signal">Vezi rapoartele →</Link>
     </div>
-    {error && <div role="alert" className="m-4 text-sm text-state-error">{error} <button type="button" className="underline" onClick={() => void run()}>Reîncarcă</button></div>}
+    {notice && <div role="alert" className="m-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm leading-6 text-amber-950">
+      {notice} <button type="button" className="font-semibold underline" onClick={() => setNotice("")}>Închide</button>
+    </div>}
+    {error && <div role="alert" className="m-4 text-sm text-state-error">{error}{" "}
+      <button type="button" className="underline" disabled={busy}
+        onClick={() => void (retryDiscovery ? run("discover", retryDiscovery) : run())}>
+        {retryDiscovery ? "Reîncarcă lista din " + names[retryDiscovery.provider] : "Reîncarcă"}
+      </button>
+    </div>}
     {feedback && <p role="status" className="m-4 text-sm text-state-success">{feedback}</p>}
     {busy && <p role="status" className="m-4 text-sm text-mist-500">Verificăm accesul…</p>}
     {!canManage && <p className="m-4 text-xs text-mist-500">Proprietarul spațiului gestionează conectările.</p>}

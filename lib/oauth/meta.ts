@@ -1,5 +1,18 @@
 const GRAPH_VERSION = "v25.0";
 
+// Do not pass Meta's untrusted descriptions, codes or trace IDs to the dashboard.
+// Facebook sometimes omits both "error" and "state" for a rejected scope.
+export function metaConsentError(params: URLSearchParams) {
+  const fields = ["error", "error_reason", "error_description", "error_code", "error_message", "error_type"];
+  const values = fields.flatMap(key => params.getAll(key));
+  if (!values.length) return null;
+  const details = values.join(" ");
+  if (/\bads_read\b/i.test(details)) return "ads-read";
+  if (/\binvalid[ _-]+scopes?\b/i.test(details)) return "invalid-scope";
+  if (/\b(?:access_denied|user_denied|user_cancelled|user_canceled)\b/i.test(details)) return "denied";
+  return "incomplete";
+}
+
 export const META_OAUTH_SCOPES = [
   "pages_manage_posts",
   "pages_read_engagement",
@@ -110,14 +123,16 @@ export async function getManagedPages(userAccessToken: string): Promise<Facebook
 export async function inspectMetaToken(accessToken: string) {
   const appAccessToken = `${process.env.META_APP_ID}|${process.env.META_APP_SECRET}`;
   const params = new URLSearchParams({ input_token: accessToken, access_token: appAccessToken });
-  const res = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/debug_token?${params}`);
+  const res = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/debug_token?${params}`, {
+    cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15_000),
+  });
   const payload = await res.json();
   if (!res.ok || payload.error) {
     throw metaError("Validarea token-ului Meta a eșuat", res.status, payload);
   }
 
   const data = payload.data ?? {};
-  const scopes: string[] = data.scopes ?? [];
+  const scopes: string[] = Array.isArray(data.scopes) ? data.scopes : [];
   // inspectMetaToken este folosit pentru System User Token. Scope-urile de
   // login ale utilizatorului (ex. pages_show_list) nu sunt obligatorii aici.
   const missingScopes = META_ANALYTICS_SCOPES.filter((scope) => !scopes.includes(scope));

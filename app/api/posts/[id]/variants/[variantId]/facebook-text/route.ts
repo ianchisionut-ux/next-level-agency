@@ -77,14 +77,14 @@ async function readTarget(db: Prisma.TransactionClient, { id, variantId, workspa
 type Target = Awaited<ReturnType<typeof readTarget>>;
 type GraphReply = {
   id?: string; message?: string; from?: { id?: string }; application?: { id?: string };
-  is_published?: boolean; status_type?: string; success?: boolean; error?: { code?: number };
+  is_published?: boolean; status_type?: string; success?: boolean; error?: { code?: number; message?: string };
 };
 
 // Only the existing Page post node is addressable. Never use /feed, /photos or a publish retry.
 async function graph(target: Target, message?: string): Promise<GraphReply> {
   const editing = message !== undefined;
   const url = new URL(`https://graph.facebook.com/v25.0/${target.externalPostId}`);
-  if (!editing) url.searchParams.set("fields", "id,message,from{id},application{id},is_published,status_type");
+  if (!editing) url.searchParams.set("fields", "id,message,from,application,is_published,status_type");
   let response: Response;
   let result: GraphReply;
   try {
@@ -99,8 +99,16 @@ async function graph(target: Target, message?: string): Promise<GraphReply> {
     throw new EditError(502, editing ? uncertain : "Nu am putut citi postarea de pe Facebook.");
   }
   if (!response.ok || !result || result.error || (editing && result.success !== true)) {
-    if (response.status < 500 && [10, 190, 200, 283].includes(result?.error?.code ?? 0)) {
-      throw new EditError(403, reconnect);
+    const code = result?.error?.code;
+    if (response.status < 500 && code === 190) {
+      throw new EditError(403, "Autorizarea paginii nu mai este validă. Reconectează pagina din „Conturi conectate” → „Facebook și Instagram”.");
+    }
+    if (response.status < 500 && (code === 10 || code === 200 || code === 283)) {
+      const permission = ["pages_read_engagement", "pages_manage_posts", "pages_read_user_content"]
+        .find(name => typeof result.error?.message === "string" && result.error.message.includes(name));
+      const hint = permission ? ` Verifică permisiunea ${permission}.` : "";
+      const operation = editing ? "modificarea textului" : "citirea postării";
+      throw new EditError(403, `Facebook a refuzat ${operation} (cod ${code}).${hint} Verifică accesul la pagină în „Conturi conectate” → „Facebook și Instagram”.`);
     }
     throw new EditError(502, editing ? uncertain : "Facebook nu a permis citirea postării. Verifică dacă mai este disponibilă.");
   }

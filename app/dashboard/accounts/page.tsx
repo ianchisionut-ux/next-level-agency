@@ -8,6 +8,7 @@ import { decrypt } from "@/lib/crypto";
 import { getFacebookPageOverview, getInstagramAccountOverview } from "@/lib/publishers/meta";
 import { GoogleMarketingIntegration } from "@/app/components/accounts/google-marketing-integration";
 import { PaidMediaConnections } from "@/app/components/accounts/paid-media-connections";
+import { paidAuthorizationError } from "@/lib/paid-media/catalog";
 
 export const dynamic = "force-dynamic";
 
@@ -126,8 +127,8 @@ export default async function AccountsPage({
           overview: overviewByAccountId.get(a.id) ?? null,
         }))}
       />
-      <PaidMediaConnections key={`paid-${workspace.id}`} workspaceId={workspace.id} name={workspace.name}
-        canManage={canManageMeta} returning={paidSelect} failed={paidError === "1"} />
+      <PaidMediaConnections key={`paid-${workspace.id}-${paidError ?? ""}-${paidSelect ?? ""}`} workspaceId={workspace.id} name={workspace.name}
+        canManage={canManageMeta} returning={paidSelect} authorizationError={paidAuthorizationError(paidError)} />
       <GoogleMarketingIntegration key={`google-${workspace.id}`} workspaceId={workspace.id} workspaceName={workspace.name} canManage={canManageMeta} />
     </div>
   );

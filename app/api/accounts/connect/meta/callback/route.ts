@@ -8,19 +8,24 @@ import {
   readMetaOAuthStateCookie,
   writeMetaContext,
 } from "@/lib/meta-oauth-context";
-import { exchangeMetaCode, getLongLivedToken } from "@/lib/oauth/meta";
+import { exchangeMetaCode, getLongLivedToken, metaConsentError } from "@/lib/oauth/meta";
+import { handlePaidCallback, isPaidMetaCallback, noStore } from "@/lib/paid-media/oauth";
 
 export const maxDuration = 60;
 
 export async function GET(req: NextRequest) {
-  if (req.nextUrl.searchParams.get("state")?.startsWith("paid.")) {
-    const { handlePaidCallback } = await import("@/lib/paid-media/oauth");
-    return handlePaidCallback(req, "meta");
-  }
-  const target = new URL("/dashboard/accounts", req.url);
   const stateContext = readMetaOAuthStateCookie(req.cookies.get(META_OAUTH_STATE_COOKIE)?.value);
+  if (isPaidMetaCallback(req, !!stateContext)) return handlePaidCallback(req, "meta");
+
+  const target = new URL("/dashboard/accounts", req.url);
   const state = req.nextUrl.searchParams.get("state");
   const code = req.nextUrl.searchParams.get("code");
+  const oauthError = metaConsentError(req.nextUrl.searchParams);
+  if (!state && (oauthError || !code)) {
+    // An uncorrelated cancellation must not clear a pending publishing login.
+    target.searchParams.set("error", "Autorizarea Meta nu a fost finalizată.");
+    return NextResponse.redirect(target, { headers: noStore });
+  }
 
   try {
     const owner = await getMetaOwnerContext();
@@ -35,7 +40,6 @@ export async function GET(req: NextRequest) {
       return NextResponse.redirect(target);
     }
 
-    const oauthError = req.nextUrl.searchParams.get("error") || req.nextUrl.searchParams.get("error_description");
     if (oauthError || !code) {
       target.searchParams.set("error", "Autorizarea Meta nu a fost finalizată.");
       const response = NextResponse.redirect(target);

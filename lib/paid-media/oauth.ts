@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { getActiveWorkspaceMember, getCurrentUser } from "@/lib/session";
 import { encrypt, decrypt } from "@/lib/crypto";
 import { googleMarketingRedirectUri, exchangeGoogleMarketingCode } from "@/lib/google-marketing-oauth";
-import { exchangeMetaCode, getLongLivedToken } from "@/lib/oauth/meta";
+import { exchangeMetaCode, getLongLivedToken, inspectMetaToken, metaConsentError } from "@/lib/oauth/meta";
 import { AdProviderError } from "./types";
 import { isProvider, type Provider } from "./catalog";
 
@@ -18,6 +18,17 @@ type OAuthAttempt = {
   workspaceId: string; userId: string; provider: Provider; nonce: string; verifier: string; redirectUri: string; expiresAt: number;
 };
 export const noStore = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
+
+export function isPaidMetaCallback(req: NextRequest, organicPending: boolean) {
+  const params = req.nextUrl.searchParams;
+  const state = params.get("state");
+  if (state) return state.startsWith("paid.");
+  // With no state the only permitted outcome is an error redirect. The cookie
+  // is a routing hint, never a substitute for the nonce in handlePaidCallback.
+  return metaConsentError(params) === "ads-read" || (!organicPending && req.cookies.has(cookie("meta")));
+}
+
+class MissingAdsRead extends Error {}
 
 export function redirectUri(provider: Provider) {
   if (provider === "google" || provider === "adsense") return googleMarketingRedirectUri();
@@ -81,6 +92,9 @@ async function exchange(attempt: OAuthAttempt, code: string) {
     if (!short.access_token) throw new Error("Invalid code");
     const token = await getLongLivedToken(short.access_token);
     if (!token.access_token) throw new Error("Invalid token");
+    const inspection = await inspectMetaToken(token.access_token);
+    if (!inspection.isValid || !inspection.appIdMatches) throw new Error("Invalid token");
+    if (!inspection.scopes.includes("ads_read")) throw new MissingAdsRead();
     return { accessToken: encrypt(token.access_token), refreshToken: null,
       expiresAt: token.expires_in ? new Date(Date.now() + token.expires_in * 1000) : null };
   }
@@ -99,6 +113,7 @@ export async function handlePaidCallback(req: NextRequest, route: "google" | "me
   const params = req.nextUrl.searchParams;
   const nonce = params.get("state") ?? "";
   const provider = nonce.split(".")[1];
+  const metaError = route === "meta" ? metaConsentError(params) : null;
   let verified = false;
   try {
     if (!isProvider(provider) || (provider === "adsense" ? "google" : provider) !== route) throw new Error("Wrong provider");
@@ -109,7 +124,7 @@ export async function handlePaidCallback(req: NextRequest, route: "google" | "me
     const user = await getCurrentUser();
     if (!user || user.userId !== state.userId || (await getActiveWorkspaceMember(user.userId, state.workspaceId))?.role !== "OWNER") throw new Error("Wrong owner");
     const code = params.get(provider === "tiktok" ? "auth_code" : "code");
-    if (params.has("error") || !code || code.length > 4096) throw new Error("No code");
+    if (metaError || params.has("error") || !code || code.length > 4096) throw new Error("No code");
     const match = { workspaceId: state.workspaceId, provider, nonceUserId: user.userId,
       nonceHash: hash(nonce).toString("hex"), nonceExpiry: { gt: new Date() } };
     if (!await prisma.workspacePaidMedia.findFirst({ where: match, select: { provider: true } })) throw new Error("Expired");
@@ -121,8 +136,14 @@ export async function handlePaidCallback(req: NextRequest, route: "google" | "me
     });
     if (saved.count !== 1) throw new Error("Already used");
     target.searchParams.set("paidSelect", provider);
-  } catch {
-    target.searchParams.set("paidError", "1");
+  } catch (error) {
+    let reason = "1";
+    if (route === "meta") {
+      if (metaError === "ads-read" || metaError === "invalid-scope" || error instanceof MissingAdsRead) reason = "meta-ads-read";
+      else if (metaError === "denied") reason = "meta-denied";
+      else if (metaError || !nonce) reason = "meta-incomplete";
+    }
+    target.searchParams.set("paidError", reason);
   }
   const response = NextResponse.redirect(target);
   for (const [k,v] of Object.entries(noStore)) response.headers.set(k,v);

@@ -146,6 +146,10 @@ async function request(method, expected, options = {}) {
   assert.deepEqual(await request("GET", 200), { message: valid.previousMessage, updatedAt: timestamp.toISOString() });
   assert.deepEqual(state.events, ["GET"]);
   reset();
+  state.remote = { error: { code: 10, message: secret + " pages_read_engagement" } };
+  assert.match((await request("GET", 403)).error, /citirea postării.*cod 10.*pages_read_engagement/);
+  assert.deepEqual(state.events, ["GET"]);
+  reset();
   delete state.remote.message;
   assert.equal((await request("GET", 200)).message, "");
   state.variant.mediaUrls = [];

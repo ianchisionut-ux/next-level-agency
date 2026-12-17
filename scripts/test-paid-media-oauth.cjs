@@ -85,6 +85,7 @@ async function checkOAuth() {
     },
   });
   let exchanges = 0, scope, verifier;
+  const inspection = { is_valid: true, app_id: env.META_APP_ID, scopes: ["ads_read"] };
   global.fetch = async (target, options) => {
     exchanges++;
     const url = new URL(target);
@@ -97,6 +98,12 @@ async function checkOAuth() {
       const long = url.searchParams.has("fb_exchange_token");
       assert.equal(url.searchParams.get(long ? "fb_exchange_token" : "code"), long ? "private-short" : "private-code");
       return Response.json({ access_token: long ? "private-meta-access" : "private-short", expires_in: 3600 });
+    }
+    if (url.host === "graph.facebook.com" && url.pathname.endsWith("/debug_token")) {
+      assert.equal(url.searchParams.get("input_token"), "private-meta-access");
+      assert.equal(options.cache, "no-store");
+      assert.equal(options.redirect, "error");
+      return Response.json({ data: inspection });
     }
     assert.equal(url.href, "https://business-api.tiktok.com/open_api/v1.3/oauth2/access_token/");
     assert.equal(JSON.parse(options.body).auth_code, "private-code");
@@ -180,6 +187,93 @@ async function checkOAuth() {
     assert.equal(exchanges, accepted, "Previously used nonce must be rejected before code exchange");
     assert.equal(row.revision, 3);
   }
+
+  await checkMetaRedirects(oauth, encryption, inspection, () => exchanges);
+}
+
+async function checkMetaRedirects(oauth, encryption, inspection, exchanges) {
+  const meta = load("lib/oauth/meta.ts");
+  const { paidAuthorizationError } = load("lib/paid-media/catalog.ts");
+  const context = load("lib/meta-oauth-context.ts", {
+    "@/lib/crypto": encryption,
+    "@/lib/session": {
+      getCurrentUser: async () => ({ userId }),
+      getActiveWorkspace: async () => ({ id: active }),
+    },
+    "@/lib/prisma": { prisma: { workspaceMember: { findUnique: async () => ({ role }) } } },
+  });
+  const dependencies = {
+    "next/server": { NextResponse }, "node:crypto": crypto, "@/lib/oauth/meta": meta,
+    "@/lib/paid-media/oauth": oauth, "@/lib/meta-oauth-context": context,
+  };
+  const start = load("app/api/accounts/connect/meta/route.ts", dependencies).GET;
+  const callback = load("app/api/accounts/connect/meta/callback/route.ts", dependencies).GET;
+  const organic = await start(new NextRequest(origin + "/api/accounts/connect/meta"));
+  const login = new URL(organic.headers.get("location"));
+  assert(!login.searchParams.get("scope").includes("ads_read"));
+  const organicState = login.searchParams.get("state");
+  const organicCookie = organic.cookies.get(context.META_OAUTH_STATE_COOKIE);
+  const paid = await oauth.beginConnection(active, userId, "meta");
+  const paidState = new URL((await paid.json()).url).searchParams.get("state");
+  const paidCookie = paid.cookies.get("signal_paid_meta");
+  const previous = structuredClone(rows.get("daily/meta"));
+  const before = exchanges();
+  const code = "private-code";
+  const scopeError = "Invalid Scopes: ads_read. private-text must never reach the dashboard";
+  async function visit(query, cookies = [paidCookie, organicCookie]) {
+    const target = new URL(env.META_REDIRECT_URI);
+    target.search = new URLSearchParams(query);
+    const headers = { cookie: cookies.map(c => c.name + "=" + encodeURIComponent(c.value)).join("; ") };
+    const response = await callback(new NextRequest(target, { headers }));
+    const location = new URL(response.headers.get("location"));
+    assert.equal(location.origin + location.pathname, origin + "/dashboard/accounts");
+    assert.doesNotMatch(JSON.stringify([...response.headers]), /private-|refreshToken|accessToken/);
+    return { location, cookies: response.cookies };
+  }
+  async function paidFailure(query, reason, cookies) {
+    const result = await visit(query, cookies);
+    assert.equal(result.location.search, "?paidError=" + reason);
+    assert.equal(result.location.hash, "#publicitate");
+    assert(!result.cookies.has(context.META_OAUTH_STATE_COOKIE));
+    assert(!result.cookies.has(context.META_SELECTION_COOKIE));
+    if (!query.state) assert(!result.cookies.has(paidCookie.name), "A callback without state cannot erase either attempt");
+    assert.deepEqual(rows.get("daily/meta"), previous, "A failed login cannot replace existing credentials");
+    assert.doesNotMatch(paidAuthorizationError(reason), /expirat|alt spațiu/i);
+  }
+  assert.match(paidAuthorizationError("meta-ads-read"), /ads_read/);
+  assert.equal(paidAuthorizationError(scopeError), "", "Never reflect arbitrary provider text");
+  await paidFailure({ error_description: scopeError }, "meta-ads-read", []);
+  await paidFailure({ error_message: scopeError, code }, "meta-ads-read");
+  await paidFailure({ error: "invalid_scope" }, "meta-ads-read", [paidCookie]);
+  await paidFailure({ state: paidState, error_description: scopeError, code }, "meta-ads-read");
+  await paidFailure({ state: paidState, error_reason: "user_denied", code }, "meta-denied");
+  await paidFailure({ error: "access_denied" }, "meta-denied", [paidCookie]);
+  await paidFailure({ code }, "meta-incomplete", [paidCookie]);
+  await paidFailure({}, "meta-incomplete", [paidCookie]);
+  const ambiguous = await visit({ error: "access_denied" });
+  assert.match(ambiguous.location.searchParams.get("error"), /nu a fost finalizată/);
+  assert(!ambiguous.cookies.has(organicCookie.name) && !ambiguous.cookies.has(paidCookie.name));
+  for (const query of [
+    { code }, { state: "wrong", code }, { state: organicState, error_reason: "user_denied", code },
+  ]) {
+    const result = await visit(query);
+    assert(result.location.searchParams.has("error"));
+    assert(!result.cookies.has(context.META_SELECTION_COOKIE) && !result.cookies.has(paidCookie.name));
+  }
+  assert.equal(exchanges(), before, "No code exchange on errors or missing/invalid state");
+  inspection.scopes = ["pages_manage_posts"];
+  await paidFailure({ state: paidState, code }, "meta-ads-read");
+  inspection.scopes = ["ads_read"];
+  inspection.app_id = "another-app";
+  await paidFailure({ state: paidState, code }, "1");
+  inspection.app_id = env.META_APP_ID;
+  const ready = await visit({ state: organicState, code });
+  assert.equal(ready.location.search, "?metaSelection=1");
+  assert(ready.cookies.has(context.META_SELECTION_COOKIE) && !ready.cookies.has(paidCookie.name));
+  assert.deepEqual(rows.get("daily/meta"), previous);
+  const selected = await visit({ state: paidState, code });
+  assert.equal(selected.location.search, "?paidSelect=meta");
+  assert(!selected.cookies.has(context.META_SELECTION_COOKIE) && !selected.cookies.has(organicCookie.name));
 }
 
 (async () => {

@@ -118,9 +118,78 @@ async function testSense() {
   await assert.rejects(google.listAdSenseSites(token), /incomplete/);
 }
 
+async function testGoogleErrors() {
+  const privateValue = `customers/9876543210 pub-9876543210 ${token}`;
+  const rpc = (reason, code = 403) => ({ error: { code, message: privateValue, status: "PERMISSION_DENIED",
+    details: [{ "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason, metadata: { consumer: privateValue } }],
+  } });
+  const legacy = reason => ({ error: { message: privateValue, errors: [{ reason, message: privateValue }] } });
+  const adsFailure = (reason, field = "authorizationError") => ({ error: { code: 403, message: privateValue, status: "PERMISSION_DENIED",
+    details: [{ "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure", requestId: privateValue,
+      errors: [{ errorCode: { [field]: reason }, message: privateValue, trigger: { stringValue: privateValue } }],
+    }],
+  } });
+  const listAds = () => google.listGoogleAdsAccounts(token);
+  const listSense = () => google.listAdSenseSites(token);
+  async function rejects(action, expected) {
+    await assert.rejects(action(), err => {
+      assert.ok(err instanceof types.AdProviderError);
+      assert.match(err.message, expected);
+      assert.doesNotMatch(err.message, /9876543210|mock-oauth-token|customers\/|pub-|https?:|requestId/);
+      assert.equal(err.cause, undefined);
+      return true;
+    });
+  }
+  for (const [action, payload, expected, status = 403] of [
+    [listAds, rpc("SERVICE_DISABLED"), /Activează Google Ads API/],
+    [listSense, rpc("SERVICE_DISABLED"), /Activează AdSense Management API/],
+    [listSense, legacy("accessNotConfigured"), /Activează AdSense Management API/],
+    [listAds, rpc("ACCESS_TOKEN_SCOPE_INSUFFICIENT"), /permisiunea Google Ads/],
+    [listSense, rpc("ACCESS_TOKEN_SCOPE_INSUFFICIENT"), /citire AdSense/],
+    [sense, legacy("insufficientPermissions"), /citire AdSense/],
+    [sense, legacy("userRateLimitExceeded"), /Limita Google AdSense/],
+    [sense, rpc("ACCOUNT_NOT_FOUND"), /niciun cont de editor/],
+    [listSense, rpc("UNKNOWN"), /contul de editor.*rapoartele AdSense/],
+    [listSense, rpc("ORG_RESTRICTION_VIOLATION"), /administratorului organizației/],
+    [listAds, adsFailure("CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION"), /Explorer.*producție/],
+    [ads, [adsFailure("MISSING_TOS")], /acceptă termenii/],
+    [ads, [adsFailure("PROJECT_DISABLED")], /nivelul de acces aprobat/],
+    [ads, [adsFailure("CLOUD_PROJECT_NOT_UNDER_ORGANIZATION")], /organizații Google Cloud/],
+    [ads, [adsFailure("INCOMPLETE_SIGNUP")], /înscrierea/],
+    [ads, [adsFailure("USER_PERMISSION_DENIED")], /rolul de citire/],
+    [ads, [adsFailure("CUSTOMER_NOT_ENABLED")], /inactiv sau suspendat/],
+    [ads, [adsFailure("INVALID_LOGIN_CUSTOMER_ID_SERVING_CUSTOMER_ID_COMBINATION")], /manager Google Ads/],
+    [ads, [adsFailure("CANNOT_BE_EXECUTED_BY_MANAGER_ACCOUNT", "requestError")], /alege un cont client/, 400],
+    [ads, [adsFailure("UNSUPPORTED_VERSION", "requestError")], /actualizeze versiunea/, 400],
+    [listAds, adsFailure("NOT_ADS_USER", "authenticationError"), /niciun cont Google Ads/, 401],
+    [ads, adsFailure("TWO_STEP_VERIFICATION_NOT_ENROLLED", "authenticationError"), /verificarea în doi pași/, 401],
+    [ads, adsFailure("OAUTH_TOKEN_REVOKED", "authenticationError"), /Reconectează Google Ads/],
+    [listSense, { error: "invalid_grant", error_description: privateValue }, /Reconectează Google AdSense/, 400],
+    [ads, rpc("RATE_LIMIT_EXCEEDED"), /Limita Google Ads/],
+    [ads, { error: { message: privateValue } }, /Google Ads a refuzat accesul/],
+    [ads, { error: { message: privateValue } }, /versiunea Google Ads API/, 404],
+    [listSense, { error: { message: privateValue } }, /Reconectează Google AdSense/, 401],
+    [ads, [{ results: [campaign("77", {})] }, adsFailure("USER_PERMISSION_DENIED")], /rolul de citire/, 200],
+    [listSense, { accounts: [] }, /niciun cont de editor/, 200],
+    [listAds, { resourceNames: [] }, /niciun cont Google Ads/, 200],
+  ]) {
+    replies.push(Response.json(payload, { status }));
+    await rejects(action, expected);
+  }
+  replies.push({ accounts: [{ name: "accounts/pub-123" }] }, { sites: [] });
+  await rejects(listSense, /secțiunea „Site-uri”/);
+  replies.push({ resourceNames: ["customers/11", "customers/22", "customers/33"] },
+    ...["USER_PERMISSION_DENIED", "CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION", "CUSTOMER_NOT_ENABLED"]
+      .map(code => Response.json([adsFailure(code)], { status: 403 })));
+  await rejects(listAds, /Explorer/);
+  replies.push(new Response(privateValue, { status: 403 }));
+  await rejects(listSense, /Google AdSense a refuzat accesul/);
+}
+
 (async () => {
   await testAds();
   await testSense();
+  await testGoogleErrors();
   const before = requests.length;
   await assert.rejects(google.getAdSenseReport(token, "pub-10:site-2,OWNED_SITE_ID==site-1", from, until));
   await assert.rejects(google.getGoogleAdsReport(token, "99:../other", from, until));
@@ -147,5 +216,5 @@ async function testSense() {
       assert.equal(options.method, "GET");
     }
   }
-  console.log("OK – Google Ads direct and manager accounts, spend, AdSense site isolation and safe errors.");
+  console.log("OK – Google Ads accounts, spend, AdSense isolation, RPC and stream errors, project access, publisher permissions and token privacy.");
 })().catch(error => { console.error(error); process.exitCode = 1; });
