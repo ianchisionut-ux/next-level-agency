@@ -52,8 +52,11 @@ export function DictationButton({ textareaRef, onTextChange, onActiveChange, dis
     pendingInsertion.current = null;
     textarea.focus({ preventScroll: true });
     try {
-      const session = createDictationController(Recognition, {
+      let session: DictationController | null = null;
+      session = createDictationController(Recognition, {
         onPhase(next) {
+          // A finished older session must not clear or overwrite a newer one.
+          if (session && controller.current !== session) return;
           setPhase(next);
           callbacks.current.onActiveChange(next !== "idle");
           if (next === "idle") controller.current = null;
@@ -86,7 +89,7 @@ export function DictationButton({ textareaRef, onTextChange, onActiveChange, dis
   const active = phase !== "idle";
   const status = phase === "starting" ? "Se pornește microfonul…" : phase === "listening" ? "Ascult… vorbește în română." : phase === "stopping" ? "Se încheie dictarea…" : supported === false ? "Browserul nu oferă dictare vocală." : "";
   return <div className="flex flex-wrap items-center gap-2">
-    <button type="button" onClick={toggle} disabled={disabled || supported !== true || phase === "stopping"}
+    <button type="button" onClick={toggle} disabled={(disabled && !active) || supported !== true}
       aria-label={active ? "Oprește dictarea vocală" : "Dictează text în română"} aria-pressed={active}
       title="Dictare în română. Vocea este transcrisă de serviciul browserului, care poate folosi o conexiune online."
       className={`inline-flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${active ? "border-state-error/40 bg-state-error/10 text-state-error" : "border-ink-600 text-mist-300 hover:border-signal hover:bg-signal-soft"}`}>
